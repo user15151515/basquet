@@ -4,7 +4,7 @@ Dashboard personal de estadísticas (U.E. Claret A · Segona Categoria Femenina)
 
 - `index.html` · la dashboard (GitHub Pages, un solo archivo).
 - `claret-sync.user.js` · userscript de Tampermonkey que descarga los datos y los sube a este repo.
-- `data/` · JSON tal cual los devuelve la federación (`team.json`, `matches/<uuid>.json`, `index.json`).
+- `data/` · JSON tal cual los devuelve la federación (`team.json`, `matches/<uuid>.json`, `index.json`) y `league.json` (resultados y clasificación del grupo).
 
 ## Puesta en marcha (una sola vez)
 
@@ -20,7 +20,7 @@ Dashboard personal de estadísticas (U.E. Claret A · Segona Categoria Femenina)
 ## Uso semanal
 
 1. Abre la página de estadísticas del equipo en basquetcatala.cat.
-2. Pulsa el botón **Sincronizar** (abajo a la izquierda). La primera vez pedirá `usuario/repo`, rama y token.
+2. Pulsa el botón **Sincronizar** (abajo a la izquierda). La primera vez pide solo el token de GitHub; queda guardado en Tampermonkey.
 3. En ~1 minuto GitHub Pages publica los datos nuevos.
 
 Mayús + clic en el botón vuelve a descargar todos los partidos (por si la federación corrige un acta).

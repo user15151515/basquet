@@ -251,7 +251,7 @@ td .sub{color:var(--text3)}
 .mini b{font-size:17px;font-weight:700;letter-spacing:-.01em}
 .mini b small{font-size:11px;color:var(--text3);font-weight:500;margin-left:3px}
 
-.court{width:100%;max-width:440px;display:block;margin:0 auto}
+.court{width:100%;max-width:380px;display:block;margin:0 auto}
 .split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:center}
 @media (max-width:700px){.split{grid-template-columns:1fr}}
 .ctrls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -293,6 +293,38 @@ td .sub{color:var(--text3)}
 .stp button{border:0;background:var(--surface2);width:28px;height:28px}
 .stp input{font-size:17px}
 .pbtn{border:0;background:var(--surface2)}
+/* big numbers */
+.bks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:4px}
+@media (max-width:760px){.bks{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 0}}
+.bk{padding:0 18px 0 0}
+.bk+.bk{padding-left:18px;border-left:1px solid var(--border)}
+@media (max-width:760px){.bk,.bk+.bk{padding:0 10px 0 0;border:0}}
+.bl{font-size:12px;font-weight:500;color:var(--text3);display:flex;gap:6px;align-items:baseline}
+.bl span{font-size:11px;font-weight:600;color:var(--text2)}
+.bv{font-size:40px;font-weight:700;letter-spacing:-.035em;line-height:1.05;margin:4px 0 8px;white-space:nowrap}
+.bv small{font-size:18px;font-weight:600;color:var(--text3);margin-left:2px}
+@media (max-width:760px){.bv{font-size:34px}}
+.spk{display:block}
+.ib{display:grid;grid-template-columns:72px minmax(0,1fr) 52px;gap:12px;align-items:center;padding:8px 0;font-size:13px}
+.ib>span{color:var(--text2);font-weight:500}
+.ib .t{position:relative;height:10px;background:var(--surface2);border-radius:5px}
+.ib .t i{position:absolute;top:0;bottom:0;border-radius:5px}
+.ib .t .z{position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--border2)}
+.ib b{text-align:right;font-size:15px}
+.bignet{font-size:52px;font-weight:700;letter-spacing:-.04em;line-height:1;margin:2px 0 14px}
+.bignet.p{color:var(--blue)}.bignet.n{color:var(--red)}
+table.rt td{padding:9px 8px}
+td.bc,td.dc{position:relative;min-width:72px}
+td.bc i{position:absolute;right:8px;top:7px;bottom:7px;max-width:calc(100% - 16px);background:var(--blue-soft);border-radius:3px}
+td.dc i{position:absolute;top:7px;bottom:7px;opacity:.22;border-radius:3px}
+td.dc i[style*="left:50%"]{left:50%}
+td.bc span,td.dc span{position:relative;font-weight:600}
+.lr{display:grid;grid-template-columns:auto 44px minmax(0,1fr) 34px;gap:12px;align-items:center;padding:6px 0}
+.lr .lm{font-size:12px;color:var(--text3);text-align:right}
+.lr .t{position:relative;height:8px;background:var(--surface2);border-radius:4px}
+.lr .t i{position:absolute;top:0;bottom:0;border-radius:4px}
+.lr .t .z{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--border2)}
+.lr b{text-align:right;font-size:13px}
 /* filter popover */
 .navwrap{position:sticky;top:0;z-index:30;background:var(--bg);display:flex;align-items:center;border-bottom:1px solid var(--border);margin-bottom:14px}
 .navwrap nav.tabs{border-bottom:0;position:static;flex:1;min-width:0}
@@ -559,7 +591,7 @@ function rank(A, id, key, mode, low) {
 const S = {
   view: 'jugadora', player: store.get('player', CFG.me),
   sel: store.get('sel', null), loc: store.get('loc', 'all'),
-  mode: store.get('mode', 'pg'), tmode: store.get('tmode', 'pg'), pgMetric: 'pts', share: 'tot',
+  mode: 'pg', tmode: 'pg', pgMetric: 'pts', share: 'tot',
   sort: { k: 'min', d: -1 }, game: null, box: 'us', shot: 'us', mshot: 'us', shotP: 'all', shotT: 'all', shotQ: 'all',
   luMin: 'all', luSort: 'sec', chem: 'sec', sim: null,
 };
@@ -726,7 +758,7 @@ function flowChart(el, W, G) {
 }
 
 /* ---------- presence curve ---------- */
-function presence(el, W, games, id) {
+function presence(el, W, games, id, qlab = {}) {
   const gs = games.filter(g => g.detail && g.players[id]);
   if (!gs.length) { el.innerHTML = '<div class="empty">Sin datos</div>'; return; }
   const maxLen = Math.max(...gs.map(g => g.len)), step = 15;
@@ -741,7 +773,7 @@ function presence(el, W, games, id) {
   const pr0 = gs.reduce((a, g) => g.periods.length > a.periods.length ? g : a, gs[0]).periods;
   let s = `<svg width="${W}" height="${H}" role="img">`;
   [0, 50, 100].forEach(v => s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="${v ? 'gl' : 'gl0'}"/><text x="${pl - 8}" y="${y(v) + 3.5}" class="ax" text-anchor="end">${v}%</text>`);
-  pr0.forEach((p, i) => { if (i) s += `<line x1="${x(p.start)}" x2="${x(p.start)}" y1="${pt - 8}" y2="${H - pb}" class="gl"/>`; s += `<text x="${x(p.start + p.len / 2)}" y="12" class="ax" text-anchor="middle">${pLabel(p.p)}</text>`; });
+  pr0.forEach((p, i) => { if (i) s += `<line x1="${x(p.start)}" x2="${x(p.start)}" y1="${pt - 8}" y2="${H - pb}" class="gl"/>`; s += `<text x="${x(p.start + p.len / 2)}" y="12" class="ax" text-anchor="middle">${pLabel(p.p)}${qlab[p.p] ? `<tspan dx="6" style="fill:var(--text);font-weight:700;font-size:12px">${qlab[p.p]}</tspan>` : ''}</text>`; });
   let d = '', a = '';
   pts.forEach((p, i) => { if (p.v == null) return; d += (d ? 'L' : 'M') + x(p.t).toFixed(1) + ',' + y(p.v).toFixed(1); });
   const valid = pts.filter(p => p.v != null);
@@ -771,288 +803,171 @@ function playerOptions(A, cur) {
 }
 
 /* ---------- JUGADORA ---------- */
+function spark(vals, { signed, w = 96, h = 26 } = {}) {
+  const v = vals.filter(ok); if (v.length < 2) return `<svg width="${w}" height="${h}"></svg>`;
+  const mx = Math.max(...v, signed ? 0 : -Infinity), mn = Math.min(...v, signed ? 0 : 0), rg = (mx - mn) || 1;
+  const n = vals.length, bw = Math.min(10, (w - (n - 1) * 3) / n);
+  let s = `<svg width="${w}" height="${h}" class="spk">`;
+  const y = x => 2 + (mx - x) / rg * (h - 4);
+  vals.forEach((x, i) => {
+    const cx = i * (bw + 3);
+    if (!ok(x)) { s += `<rect x="${cx}" y="${h - 3}" width="${bw}" height="1.5" fill="var(--border2)"/>`; return; }
+    const y0 = y(0), y1 = y(x), top = Math.min(y0, y1), hh = Math.max(1.5, Math.abs(y1 - y0));
+    const last = i === n - 1;
+    s += `<rect x="${cx}" y="${top}" width="${bw}" height="${hh}" rx="1.5" fill="${signed ? pmCol(x) : 'var(--text)'}" fill-opacity="${last ? 1 : .28}"/>`;
+  });
+  return s + '</svg>';
+}
+
 function viewJugadora() {
   const gs = activeGames(); if (!gs.length) return emptyState('No hay partidos seleccionados.');
   const A = agg(gs);
   if (!A.P[S.player]) S.player = A.P[CFG.me] ? CFG.me : Object.keys(A.P)[0];
   const p = A.P[S.player]; if (!p) return emptyState('Sin datos.');
   const md = S.mode;
-  // form
   const mine = gs.filter(g => g.players[p.id] && g.players[p.id].sec > 0 && !g.players[p.id].partial);
-  const fw = mine.length >= 4 ? 3 : (mine.length >= 2 ? 1 : 0);
-  const FA = fw ? agg(mine.slice(-fw)) : null, fp = FA && FA.P[p.id];
+  const per = k => gs.map(g => { const x = g.players[p.id]; if (!x || !(x.sec > 0) || x.partial) return null; return k === 'min' ? x.sec / 60 : k === 'ftp' ? (x.fta ? x.ftm / x.fta * 100 : null) : k === 'p40' ? per40(x.pts, x.sec) : x[k]; });
 
-  const tile = (key, lab, opts = {}) => {
+  const big = (key, lab, d) => {
     const v = key === 'min' ? (md === 'tot' ? p.sec / 60 : p.sec / 60 / p.gp) : mv(p, key, md);
-    const mdR = key === 'min' ? (md === 'tot' ? 'tot' : 'pg') : md;
-    const r = rank(A, p.id, key, mdR, MET[key] && MET[key].low);
-    let val;
-    if (key === 'min') val = md === 'tot' ? mmss(p.sec) : nf(v, 1);
-    else if (key === 'ftp') val = ok(v) ? nf(v, 0) + '<small>%</small>' : '—';
-    else if (key === 'pm') val = sgn(v, md === 'tot' ? 0 : 1);
-    else val = nf(v, md === 'tot' ? 0 : 1);
-    if (opts.suffix) val += `<small>${opts.suffix}</small>`;
-    let f = '';
-    if (fp && md !== 'tot') {
-      const fv = key === 'min' ? fp.sec / 60 / fp.gp : mv(fp, key, md);
-      if (ok(fv) && ok(v)) {
-        const df = fv - v, low = MET[key] && MET[key].low, th = Math.max(Math.abs(v) * .08, .2);
-        const dir = Math.abs(df) < th ? '' : ((df > 0) !== !!low ? 'up' : 'dn');
-        const fmtv = key === 'ftp' ? nf(fv, 0) + '%' : key === 'pm' ? sgn(fv, 1) : nf(fv, 1);
-        f = `<span class="arr ${dir}">${dir === 'up' ? '▲' : dir === 'dn' ? '▼' : '='}</span>${fmtv}`;
-      }
-    } else if (opts.foot) f = opts.foot;
-    return `<div class="kpi" data-tip="${esc(`<b>${lab}</b>${r ? `<br>${r.r}º de ${r.n} en el equipo` : ''}${fp && md !== 'tot' ? `<br><span class=&quot;tm&quot;>Flecha: ${fw === 1 ? 'último partido' : 'últimos ' + fw} vs media</span>` : ''}`)}"><div class="l"><span>${lab}</span>${r ? `<span class="rk ${r.r <= 3 ? 'top' : ''}">${r.r}º</span>` : ''}</div><div class="v">${val}</div><div class="f">${f}</div></div>`;
+    const r = rank(A, p.id, key, key === 'min' ? (md === 'tot' ? 'tot' : 'pg') : md, MET[key] && MET[key].low);
+    let val = key === 'min' && md === 'tot' ? mmss(p.sec) : key === 'ftp' ? (ok(v) ? nf(v, 0) + '<small>%</small>' : '—') : key === 'pm' ? sgn(v, md === 'tot' ? 0 : 1) : nf(v, md === 'tot' ? 0 : d);
+    const tp = `<b>${lab}</b>${r ? ` · ${r.r}º de ${r.n}` : ''}<br>${gs.map((g, i) => { const z = per(key)[i]; return `J${g.j} ${ok(z) ? (key === 'pm' ? sgn(z) : key === 'ftp' ? nf(z, 0) + '%' : nf(z, key === 'min' ? 0 : 0)) : '—'}`; }).join(' · ')}`;
+    return `<div class="bk" data-tip="${esc(tp)}"><div class="bl">${lab}${r ? `<span>${r.r}º</span>` : ''}</div><div class="bv">${val}</div>${spark(per(key), { signed: key === 'pm' })}</div>`;
   };
-  const kp = `<div class="kpis fade">
-    ${tile('min', 'Minutos')}
-    ${tile('pts', 'Puntos')}
-    ${tile('ftp', 'Tiros libres', { suffix: `${p.ftm}/${p.fta}` })}
-    ${tile('fc', 'Faltas')}
-    ${tile('pm', '+/−')}
-  </div>`;
-
-  const head = `<div class="phead"><div><div class="psel"><select data-act="player">${playerOptions(A, p.id)}</select></div>
-    <div class="pmeta">${p.gp} partidos · ${p.gs} de titular</div></div>
-    <div class="sp"></div>${seg('mode', MODES, md)}</div>`;
+  const head = `<div class="phead"><div class="psel"><select data-act="player">${playerOptions(A, p.id)}</select></div><div class="sp"></div>${seg('mode', [['pg', 'Partido'], ['tot', 'Total'], ['p40', "40'"]], md)}</div>
+    <div class="bks fade">${big('pts', 'Puntos', 1)}${big('min', 'Minutos', 1)}${big('pm', '+/−', 1)}${big('ftp', 'Tiros libres', 0)}${big('fc', 'Faltas', 1)}</div>`;
 
   // per game
-  const pgOpts = [['pts', 'Puntos'], ['min', 'Minutos'], ['pm', '+/−'], ['fc', 'Faltas'], ['ftm', 'TL']];
+  const pgOpts = [['pts', 'Pts'], ['min', 'Min'], ['pm', '+/−']];
   const perGame = chart((el, W) => {
-    const k = S.pgMetric;
+    const k = S.pgMetric in { pts: 1, min: 1, pm: 1 } ? S.pgMetric : 'pts';
     const items = gs.map(g => {
       const x = g.players[p.id];
       const v = !x || !(x.sec > 0) ? null : k === 'min' ? x.sec / 60 : x.partial ? null : x[k];
       return { v, label: `J${g.j}`, sub: (g.home ? '' : '@') + g.code,
-        tip: x && x.sec > 0 ? `<b>J${g.j} · ${esc(g.opp)}</b> <span class="tm">${g.pf}–${g.pa}</span><br>${mmss(x.sec)} min${x.partial ? '' : ` · ${x.pts} pts · ${sgn(x.pm)}<br>TL ${x.ftm}/${x.fta} · ${x.fc} faltas${x.start ? ' · titular' : ''}`}` : `<b>J${g.j} · ${esc(g.opp)}</b><br>No jugó` };
+        tip: x && x.sec > 0 ? `<b>J${g.j} · ${esc(g.opp)}</b> <span class="tm">${g.pf}–${g.pa}</span><br>${mmss(x.sec)} min${x.partial ? '' : ` · ${x.pts} pts · ${sgn(x.pm)}<br>TL ${x.ftm}/${x.fta} · ${x.fc} F`}` : `<b>J${g.j}</b> · no jugó` };
     });
     const vs = items.map(i => i.v).filter(ok);
-    vbars(el, W, { items, signed: k === 'pm', avg: vs.length > 1 ? sum(vs) / vs.length : null, d: k === 'min' ? 1 : 0, H: 200 });
+    vbars(el, W, { items, signed: k === 'pm', avg: vs.length > 1 ? sum(vs) / vs.length : null, d: k === 'min' ? 0 : 0, H: 190 });
   });
 
   // impact
   const on40 = per40(p.pm, p.sec), off40 = per40(p.offPm, p.offSec), net = ok(on40) && ok(off40) ? on40 - off40 : null;
-  const imx = Math.max(5, Math.abs(on40 || 0), Math.abs(off40 || 0));
-  const impRows = hbars([
-    { label: 'En pista', v: on40, tip: `<b>En pista</b><br>${sgn(p.pm)} en ${mmss(p.sec)} min<br>${mine.map(g => `J${g.j} ${sgn(g.players[p.id].pm)}`).join(' · ')}` },
-    { label: 'Banquillo', v: off40, tip: `<b>En el banquillo</b><br>${sgn(p.offPm)} en ${mmss(p.offSec)} min<br>${mine.map(g => `J${g.j} ${sgn(g.diff - g.players[p.id].pm)}`).join(' · ')}` },
-  ], { signed: true, max: imx, fmt: v => sgn(v, 1) });
-  const rnet = (() => { const arr = Object.values(A.P).map(q => ({ id: q.id, v: mv(q, 'net') })).filter(z => ok(z.v)).sort((a, b) => b.v - a.v); const i = arr.findIndex(z => z.id === p.id); return i < 0 ? null : { r: i + 1, n: arr.length }; })();
-  const impact = `${impRows}
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-      <div class="muted" style="font-size:12px">Neto${rnet ? ` · ${rnet.r}º de ${rnet.n}` : ''}</div>
-      <div style="font-size:28px;font-weight:700;letter-spacing:-.02em">${sgn(net, 1)}</div></div>`;
+  const imx = Math.max(8, Math.abs(on40 || 0), Math.abs(off40 || 0));
+  const ib = (lab, v, tp) => `<div class="ib" data-tip="${esc(tp)}"><span>${lab}</span><div class="t"><span class="z"></span><i style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(v || 0) / imx * 50}%;background:${pmCol(v)}"></i></div><b>${sgn(v, 1)}</b></div>`;
+  const impact = `<div class="bignet ${net > 0 ? 'p' : net < 0 ? 'n' : ''}">${sgn(net, 1)}</div>
+    ${ib('En pista', on40, `${sgn(p.pm)} en ${mmss(p.sec)} min`)}${ib('Banquillo', off40, `${sgn(p.offPm)} en ${mmss(p.offSec)} min`)}`;
 
-  // quarters heat
+  // rotation: quarter minutes + presence + stints
   const maxP = Math.max(4, ...mine.map(g => g.periods.length));
-  const cols = `grid-template-columns:64px repeat(${maxP},minmax(0,1fr))`;
-  const heatCell = (sec, len, pts, pm, fc, tipH) => {
-    if (len == null) return `<div class="cell na"></div>`;
-    if (!sec) return `<div class="cell zero" data-tip="${esc(tipH)}">0'</div>`;
-    const f = clamp(sec / len, 0, 1), a = Math.round(12 + f * 78);
-    const dark = f > .55;
-    return `<div class="cell" style="background:color-mix(in srgb,var(--blue) ${a}%,var(--surface2));color:${dark ? '#fff' : 'var(--text)'}" data-tip="${esc(tipH)}">${nf(sec / 60, 0)}'<small>${pts ? pts + ' pts · ' : ''}${sgn(pm)}</small></div>`;
-  };
-  let heat = `<div class="heat"><div class="hr" style="${cols}"><div></div>${Array.from({ length: maxP }, (_, i) => `<div class="hd">${pLabel(i + 1)}</div>`).join('')}</div>`;
-  mine.forEach(g => {
-    const x = g.players[p.id];
-    heat += `<div class="hr" style="${cols}"><div class="lab">J${g.j}<small>${g.home ? '' : '@'}${esc(g.code)}</small></div>`;
-    for (let i = 1; i <= maxP; i++) {
-      const per = g.periods.find(q => q.p === i), q = x.per[i] || {};
-      heat += heatCell(q.sec || 0, per ? per.len : null, q.pts, q.pm || 0, q.fc, per ? `<b>J${g.j} · ${pLabel(i)}</b><br>${mmss(q.sec || 0)} min · ${q.pts || 0} pts · ${sgn(q.pm || 0)}${q.fc ? `<br>${q.fc} falta${q.fc > 1 ? 's' : ''}` : ''}` : '');
-    }
-    heat += `</div>`;
-  });
-  if (mine.length > 1) {
-    heat += `<div class="hr avg" style="${cols};margin-top:4px"><div class="lab">Media</div>`;
-    for (let i = 1; i <= maxP; i++) {
-      const gsP = mine.filter(g => g.periods.some(q => q.p === i));
-      if (!gsP.length) { heat += `<div class="cell na"></div>`; continue; }
-      const sec = sum(gsP, g => (g.players[p.id].per[i] || {}).sec || 0) / gsP.length, len = gsP[0].periods.find(q => q.p === i).len;
-      const pts = sum(gsP, g => (g.players[p.id].per[i] || {}).pts || 0) / gsP.length, pm = sum(gsP, g => (g.players[p.id].per[i] || {}).pm || 0);
-      heat += heatCell(sec, len, pts ? nf(pts, 1) : 0, pm, 0, `<b>Media ${pLabel(i)}</b> <span class="tm">(${gsP.length} partidos)</span><br>${mmss(sec)} min · ${nf(pts, 1)} pts · ${sgn(pm)} total`);
-    }
-    heat += `</div>`;
-  }
-  heat += `</div>`;
-
-  // points type
-  const tp = [{ k: '2P', v: p.t2m * 2, n: p.t2m, c: 'var(--blue)' }, { k: '3P', v: p.t3m * 3, n: p.t3m, c: '#eb6834' }, { k: 'TL', v: p.ftm, n: p.ftm, c: 'var(--text3)' }];
-  const tot = p.pts || 1;
-  const pshots = gs.flatMap(g => g.shotsUs.filter(s => s.id === p.id).map(s => ({ ...s, tip: `<b>${s.type === 'T3' ? 'Triple' : 'Canasta de 2'}</b> · ${ZN[s.zone]}<br><span class="tm">J${g.j} ${esc(g.code)} · ${pLabel(s.per)}</span>` })));
-  const zc = { pin: pshots.filter(s => s.zone === 'pin').length, med: pshots.filter(s => s.zone === 'med').length, tri: pshots.filter(s => s.zone === 'tri').length };
-  const ptsType = `<div class="split"><div>${court(pshots, s => s.type === 'T3' ? '#eb6834' : 'var(--blue)', '')}</div><div>
-    <div class="stack" style="margin-bottom:12px">${tp.filter(t => t.v).map(t => `<i style="flex:${t.v};background:${t.c}" data-tip="${esc(`${t.k}: ${t.v} pts (${nf(t.v / tot * 100, 0)}%)`)}">${t.v / tot > .12 ? nf(t.v / tot * 100, 0) + '%' : ''}</i>`).join('') || '<i style="flex:1;background:var(--surface2)"></i>'}</div>
-    <div class="mini" style="margin:0">${tp.map(t => `<div><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${t.c};margin-right:5px"></i>${t.k}</span><b>${t.v}<small>${t.k === 'TL' ? `${p.ftm}/${p.fta}` : 'pts'}</small></b></div>`).join('')}</div></div></div>`;
-
-  // rotation
-  const st = []; mine.filter(g => g.detail).forEach(g => (g.stints[p.id] || []).forEach(s => st.push({ ...s, g })));
-  const nSt = st.length, avgSt = nSt ? sum(st, s => s.e - s.s) / nSt : null;
-  const rests = []; mine.filter(g => g.detail).forEach(g => { const a = g.stints[p.id] || []; for (let i = 1; i < a.length; i++) rests.push(a[i].s - a[i - 1].e); });
-  const firstIn = mine.filter(g => g.detail && (g.stints[p.id] || []).length).map(g => g.stints[p.id][0].s);
-  const longest = st.reduce((b, s) => !b || (s.e - s.s) > (b.e - b.s) ? s : b, null);
-  const rotMini = `<div class="mini">
-    <div><span>Entradas / partido</span><b>${mine.length ? nf(nSt / mine.length, 1) : '—'}</b></div>
-    <div><span>Duración media</span><b>${avgSt ? mmss(avgSt) : '—'}</b></div>
-    <div><span>Descanso medio</span><b>${rests.length ? mmss(sum(rests) / rests.length) : '—'}</b></div>
-    <div><span>Primera entrada</span><b>${firstIn.length ? (firstIn.every(t => t === 0) ? 'Titular' : 'min ' + nf(sum(firstIn) / firstIn.length / 60, 1)) : '—'}</b></div>
-</div>`;
-  const rotGantts = chart((el, W) => {
+  const qlab = {};
+  for (let i = 1; i <= maxP; i++) { const gsP = mine.filter(g => g.periods.some(q => q.p === i)); if (gsP.length) qlab[i] = nf(sum(gsP, g => (g.players[p.id].per[i] || {}).sec || 0) / gsP.length / 60, 0) + "'"; }
+  const rot = chart((el, W) => {
     el.innerHTML = '';
-    const gg = mine.filter(g => g.detail);
-    if (!gg.length) { el.innerHTML = '<div class="empty">Sin datos</div>'; return; }
-    const L0 = Math.max(...gg.map(g => g.len)), ref = gg.find(g => g.len === L0);
-    const hd = document.createElement('div'); el.appendChild(hd);
-    gantt(hd, W, ref, [], 76, L0);
-    gg.forEach(g => {
-      const d = document.createElement('div'); el.appendChild(d);
-      gantt(d, W, g, [{ label: `J${g.j} ${g.home ? '' : '@'}${g.code}`, full: `J${g.j} · ${g.opp}`, stints: g.stints[p.id], fouls: g.fouls.filter(f => f.id === p.id) }], 76, L0, true);
-    });
+    const a = document.createElement('div'); el.appendChild(a); presence(a, W, gs, p.id, qlab);
+    const gg = mine.filter(g => g.detail); if (!gg.length) return;
+    const L0 = Math.max(...gg.map(g => g.len)), lw = W < 520 ? 54 : 64;
+    const sp = document.createElement('div'); sp.style.height = '14px'; el.appendChild(sp);
+    gg.forEach(g => { const d = document.createElement('div'); el.appendChild(d); gantt(d, W, g, [{ label: `J${g.j}`, full: `J${g.j} · ${g.opp}`, stints: g.stints[p.id], fouls: g.fouls.filter(f => f.id === p.id) }], lw, L0, true); });
   });
 
-  // fouls detail
-  const fl = mine.filter(g => g.detail).map(g => ({ g, f: g.fouls.filter(f => f.id === p.id).sort((a, b) => a.t - b.t) }));
-  const byQ = {}; fl.forEach(x => x.f.forEach(f => byQ[f.p] = (byQ[f.p] || 0) + 1));
-  const loaded = [0, 0, 0, 0, 0, 0];
-  fl.forEach(({ g, f }) => (g.stints[p.id] || []).forEach(s => {
-    const cuts = [s.s, ...f.map(z => z.t).filter(t => t > s.s && t < s.e), s.e];
-    for (let i = 0; i < cuts.length - 1; i++) { const mid = (cuts[i] + cuts[i + 1]) / 2, c = f.filter(z => z.t <= mid).length; loaded[Math.min(5, c)] += cuts[i + 1] - cuts[i]; }
-  }));
-  const totL = sum(loaded) || 1;
-  const fcol = ['var(--surface3)', 'color-mix(in srgb,var(--red) 25%,var(--surface2))', 'color-mix(in srgb,var(--red) 50%,var(--surface2))', 'color-mix(in srgb,var(--red) 75%,var(--surface2))', 'var(--red)', 'var(--text)'];
-  const maxQ = Math.max(4, ...Object.keys(byQ).map(Number));
-  const fouls = `<div class="mini">
-      <div><span>Faltas / partido</span><b>${nf(p.fc / (p.gp - p.partial || 1), 1)}</b></div>
-      <div><span>Faltas / 40'</span><b>${nf(per40(p.fc, p.sec), 1)}</b></div>
-      <div><span>Min por falta</span><b>${p.fc ? nf(p.sec / 60 / p.fc, 1) : '—'}</b></div></div>
-    ${hbars(Array.from({ length: maxQ }, (_, i) => ({ label: pLabel(i + 1), v: byQ[i + 1] || 0, color: 'var(--red)' })), { max: Math.max(1, ...Object.values(byQ)), fmt: v => nf(v, 0) })}
-    <div class="muted" style="font-size:11px;margin:16px 0 6px">Minutos según faltas acumuladas</div>
-    <div class="stack">${loaded.map((s, i) => s > 0 ? `<i style="flex:${s};background:${fcol[i]};color:${i < 2 ? 'var(--text)' : '#fff'}" data-tip="${esc(`Con ${i}${i === 5 ? '+' : ''} falta${i === 1 ? '' : 's'}: ${mmss(s)} min (${nf(s / totL * 100, 0)}%)`)}">${s / totL > .1 ? i + 'F' : ''}</i>` : '').join('')}</div>
-`;
+  // points
+  const tp = [{ k: '2P', v: p.t2m * 2, c: 'var(--blue)' }, { k: '3P', v: p.t3m * 3, c: '#eb6834' }, { k: 'TL', v: p.ftm, c: 'var(--text3)' }];
+  const tot = p.pts || 1;
+  const pshots = gs.flatMap(g => g.shotsUs.filter(s => s.id === p.id).map(s => ({ ...s, tip: `${s.type === 'T3' ? 'Triple' : 'Canasta de 2'} · J${g.j} ${esc(g.code)} · ${pLabel(s.per)}` })));
+  const pts = `${court(pshots, s => s.type === 'T3' ? '#eb6834' : 'var(--blue)', '')}
+    <div class="stack" style="margin-top:14px">${tp.filter(t => t.v).map(t => `<i style="flex:${t.v};background:${t.c}" data-tip="${esc(`${t.k} · ${t.v} pts`)}">${t.v / tot > .12 ? t.k + ' ' + t.v : ''}</i>`).join('') || '<i style="flex:1;background:var(--surface2)"></i>'}</div>
+    <div class="lg" style="justify-content:space-between">${tp.map(t => `<span><i style="background:${t.c}"></i>${t.k} <b>${t.v}</b>${t.k === 'TL' ? `<span class="muted">&nbsp;${p.ftm}/${p.fta}</span>` : ''}</span>`).join('')}</div>`;
 
-  // chemistry
+  // chemistry (top by minutes)
   const pr = {};
   A.L.forEach(l => { if (!l.ids.includes(p.id)) return; l.ids.forEach(o => { if (o === p.id) return; const x = pr[o] || (pr[o] = { sec: 0, pm: 0 }); x.sec += l.sec; x.pm += l.pm; }); });
-  let chemRows = Object.entries(pr).map(([o, x]) => ({ o, ...x, q: A.P[o], p40: per40(x.pm, x.sec) })).filter(r => r.q);
-  chemRows.sort(S.chem === 'pm' ? (a, b) => (b.sec >= 120) - (a.sec >= 120) || b.p40 - a.p40 : (a, b) => b.sec - a.sec);
-  const cmax = Math.max(10, ...chemRows.filter(r => r.sec >= 120).map(r => Math.abs(r.p40)));
-  const chem = chemRows.length ? hbars(chemRows.map(r => ({ label: r.q.nick, v: r.p40, dim: r.sec < 120,
-      sub: `${nf(r.sec / 60, 0)}'`, tip: `<b>${esc(p.first)} + ${esc(r.q.name)}</b><br>${mmss(r.sec)} min juntas · ${sgn(r.pm)}<br>${sgn(r.p40, 1)} por 40'${r.sec < 120 ? '<br><span class="tm">Muestra pequeña</span>' : ''}` })),
-      { signed: true, max: cmax, fmt: v => sgn(v, 1) }) : '<div class="empty">Sin datos de quintetos</div>';
+  const ch = Object.entries(pr).map(([o, x]) => ({ q: A.P[o], ...x, p40: per40(x.pm, x.sec) })).filter(r => r.q && r.sec >= 180).sort((a, b) => b.p40 - a.p40).slice(0, 10);
+  const cmax = Math.max(10, ...ch.map(r => Math.abs(r.p40)));
+  const chem = ch.length ? hbars(ch.map(r => ({ label: r.q.nick, v: r.p40, tip: `<b>+ ${esc(r.q.name)}</b><br>${mmss(r.sec)} min juntas · ${sgn(r.pm)}` })), { signed: true, max: cmax, fmt: v => sgn(v, 0) }) : '<div class="empty">—</div>';
 
-  return head + kp + `<div class="grid" style="margin-top:12px">
-    ${card('s8', 'Partido a partido', perGame, seg('pgMetric', pgOpts, S.pgMetric))}
-    ${card('s4', "Impacto · por 40'", impact)}
-    ${card('s7', 'Minutos por cuarto', heat)}
-    ${card('s5', 'Tipo de puntos', ptsType)}
-    ${card('s12', 'Rotación', rotMini + chart((el, W) => presence(el, W, gs, p.id)) + `<div style="height:18px"></div>` + rotGantts)}
-    ${card('s6', 'Faltas', fouls)}
-    ${card('s6', 'Química', chem, seg('chem', [['sec', 'Minutos'], ['pm', '+/−']], S.chem))}
+  return head + `<div class="grid" style="margin-top:20px">
+    ${card('s8', 'Partido a partido', perGame, seg('pgMetric', pgOpts, S.pgMetric in { pts: 1, min: 1, pm: 1 } ? S.pgMetric : 'pts'))}
+    ${card('s4', "Impacto · 40'", impact)}
+    ${card('s12', 'En pista', rot)}
+    ${card('s5', 'Puntos', pts)}
+    ${card('s7', "Con quién · 40'", chem)}
   </div>`;
 }
 
 /* ---------- EQUIPO ---------- */
 function viewEquipo() {
   const gs = activeGames(); if (!gs.length) return emptyState('No hay partidos seleccionados.');
-  const A = agg(gs), T = A.T, n = T.gp;
-  const k = (l, v, s = '') => `<div class="kpi"><div class="l"><span>${l}</span></div><div class="v">${v}</div><div class="f">${s}</div></div>`;
-  const kp = `<div class="kpis fade" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
-    ${k('Balance', `${T.w}–${T.l}`, `${n} partido${n > 1 ? 's' : ''}`)}
-    ${k('Puntos a favor', nf(T.pf / n, 1), `${T.pf} total`)}
-    ${k('Puntos en contra', nf(T.pa / n, 1), `${T.pa} total`)}
-    ${k('Diferencia', sgn((T.pf - T.pa) / n, 1), `${sgn(T.pf - T.pa)} total`)}
-    ${k('Tiros libres', ok(pct(T.ftm, T.fta)) ? nf(pct(T.ftm, T.fta), 0) + '<small>%</small>' : '—', `${T.ftm}/${T.fta}`)}
-    ${k('Faltas', nf(T.fc / n, 1), `rival ${nf(T.ofc / n, 1)}`)}
+  const A = agg(gs), T = A.T, n = T.gp, tm = S.tmode;
+  const bk = (lab, v, sp, tp) => `<div class="bk" data-tip="${esc(tp || '')}"><div class="bl">${lab}</div><div class="bv">${v}</div>${sp}</div>`;
+  const heroK = `<div class="bks fade" style="margin-top:4px">
+    ${bk('Balance', `${T.w}–${T.l}`, spark(gs.map(g => g.diff), { signed: true }), gs.map(g => `J${g.j} ${g.pf}–${g.pa}`).join('<br>'))}
+    ${bk('A favor', nf(T.pf / n, 1), spark(gs.map(g => g.pf)))}
+    ${bk('En contra', nf(T.pa / n, 1), spark(gs.map(g => g.pa)))}
+    ${bk('Diferencia', sgn((T.pf - T.pa) / n, 1), spark(gs.map(g => g.diff), { signed: true }))}
+    ${bk('Tiros libres', ok(pct(T.ftm, T.fta)) ? nf(pct(T.ftm, T.fta), 0) + '<small>%</small>' : '—', spark(gs.map(g => g.acc.fta ? g.acc.ftm / g.acc.fta * 100 : null)), `${T.ftm}/${T.fta}`)}
   </div>`;
 
-  // games strip, oldest left → newest right
   const act = new Set(gs.map(g => g.n));
   const games = `<div class="games">${M.games.map(g => `<button class="game ${act.has(g.n) ? '' : 'off'}" data-act="game" data-n="${g.n}">
-    <div class="gt"><span>J${g.j} · ${fdate(g.date)}</span><span>${g.home ? 'Casa' : 'Fuera'}</span></div>
+    <div class="gt"><span>J${g.j}</span><span>${g.home ? 'Casa' : 'Fuera'}</span></div>
     <div class="go">${esc(g.opp)}</div>
-    <div class="gs"><span class="wl ${g.res}">${g.res === 'W' ? 'V' : g.res === 'L' ? 'D' : 'E'}</span><b>${g.pf}–${g.pa}</b><span class="dif">${sgn(g.diff)}</span></div></button>`).join('')}</div>`;
+    <div class="gs"><span class="wl ${g.res}">${g.res === 'W' ? 'V' : g.res === 'L' ? 'D' : 'E'}</span><b>${g.pf}–${g.pa}</b></div></button>`).join('')}</div>`;
 
-  // roster table
-  const tm = S.tmode;
+  // roster: few columns, in-cell bars
   const v = (p, key) => key === 'min' ? (tm === 'tot' ? p.sec / 60 : p.sec / 60 / p.gp) : mv(p, key, tm);
   const d = tm === 'tot' ? 0 : 1;
   const cols = [
     ['name', 'Jugadora', p => p.name],
-    ['gp', 'PJ', p => p.gp, p => p.gp],
-    ['gs', 'Tit', p => p.gs, p => p.gs],
-    ['min', tm === 'tot' ? 'Min' : 'Min/p', p => v(p, 'min'), p => tm === 'tot' ? mmss(p.sec) : nf(v(p, 'min'), 1), true],
-    ['pts', 'Pts', p => v(p, 'pts'), p => nf(v(p, 'pts'), d), true],
-    ['t2m', '2P', p => v(p, 't2m'), p => nf(v(p, 't2m'), d)],
-    ['t3m', '3P', p => v(p, 't3m'), p => nf(v(p, 't3m'), d)],
-    ['ftm', 'TL', p => v(p, 'ftm'), p => tm === 'tot' ? `${p.ftm}<span class="sub">/${p.fta}</span>` : `${nf(v(p, 'ftm'), 1)}<span class="sub">/${nf(v(p, 'fta'), 1)}</span>`],
+    ['min', 'Min', p => v(p, 'min'), p => tm === 'tot' ? mmss(p.sec) : nf(v(p, 'min'), 0), 'bar'],
+    ['pts', 'Pts', p => v(p, 'pts'), p => nf(v(p, 'pts'), d), 'bar'],
     ['ftp', 'TL%', p => p.fta ? pct(p.ftm, p.fta) : -1, p => p.fta ? nf(pct(p.ftm, p.fta), 0) : '—'],
     ['fc', 'F', p => v(p, 'fc'), p => nf(v(p, 'fc'), d)],
-    ['pm', '+/−', p => v(p, 'pm'), p => pmHtml(v(p, 'pm'), d)],
+    ['pm', '+/−', p => v(p, 'pm'), p => sgn(v(p, 'pm'), d), 'div'],
   ];
-  const sc = cols.find(c => c[0] === S.sort.k) || cols[3];
+  const sc = cols.find(c => c[0] === S.sort.k) || cols[1];
   const rows = Object.values(A.P).sort((a, b) => { const x = sc[2](a), y = sc[2](b); return (typeof x === 'string' ? x.localeCompare(y) : (x ?? -1e9) - (y ?? -1e9)) * S.sort.d; });
-  const bmax = {}; cols.filter(c => c[4]).forEach(c => bmax[c[0]] = Math.max(1e-9, ...rows.map(r => c[2](r) || 0)));
-  const table = `<div class="tw"><table><thead><tr>${cols.map(c => `<th class="s ${S.sort.k === c[0] ? 'on' : ''}" data-act="sort" data-k="${c[0]}">${c[1]}${S.sort.k === c[0] ? (S.sort.d < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead><tbody>
-    ${rows.map(p => `<tr class="${p.id === CFG.me ? 'me' : ''}">${cols.map(c => c[0] === 'name'
-      ? `<td class="nm" data-act="toPlayer" data-id="${p.id}"><span class="dor">${p.dorsal}</span>${esc(p.name)}</td>`
-      : c[4] ? `<td class="cellbar" style="--w:${clamp((c[2](p) || 0) / bmax[c[0]], 0, 1) * 70}%"><span>${c[3](p)}</span></td>` : `<td>${c[3](p)}</td>`).join('')}</tr>`).join('')}
-    <tr class="tot"><td>Equipo</td><td>${n}</td><td></td><td>${tm === 'tot' ? mmss(T.sec) : nf(T.sec / 60 / n, 1)}</td><td>${tm === 'tot' ? T.pf : tm === 'pg' ? nf(T.pf / n, 1) : nf(per40(T.pf, T.sec), 1)}</td>
-      <td>${tm === 'tot' ? T.t2m : tm === 'pg' ? nf(T.t2m / n, 1) : nf(per40(T.t2m, T.sec), 1)}</td><td>${tm === 'tot' ? T.t3m : tm === 'pg' ? nf(T.t3m / n, 1) : nf(per40(T.t3m, T.sec), 1)}</td>
-      <td>${tm === 'tot' ? `${T.ftm}/${T.fta}` : tm === 'pg' ? `${nf(T.ftm / n, 1)}/${nf(T.fta / n, 1)}` : `${nf(per40(T.ftm, T.sec), 1)}/${nf(per40(T.fta, T.sec), 1)}`}</td><td>${nf(pct(T.ftm, T.fta), 0)}</td>
-      <td>${tm === 'tot' ? T.fc : tm === 'pg' ? nf(T.fc / n, 1) : nf(per40(T.fc, T.sec), 1)}</td><td>${sgn(tm === 'tot' ? T.pf - T.pa : tm === 'pg' ? (T.pf - T.pa) / n : per40(T.pf - T.pa, T.sec), d)}</td></tr>
+  const mx = {}; cols.filter(c => c[4]).forEach(c => mx[c[0]] = Math.max(1e-9, ...rows.map(r => Math.abs(c[2](r) || 0))));
+  const cell = (c, p) => {
+    const val = c[2](p) || 0;
+    if (c[4] === 'bar') return `<td class="bc"><i style="width:${val / mx[c[0]] * 100}%"></i><span>${c[3](p)}</span></td>`;
+    if (c[4] === 'div') return `<td style="font-weight:600">${pmHtml(val, d)}</td>`;
+    return `<td>${c[3](p)}</td>`;
+  };
+  const table = `<div class="tw"><table class="rt"><thead><tr>${cols.map(c => `<th class="s ${S.sort.k === c[0] ? 'on' : ''}" data-act="sort" data-k="${c[0]}">${c[1]}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(p => `<tr class="${p.id === CFG.me ? 'me' : ''}">${cols.map(c => c[0] === 'name' ? `<td class="nm" data-act="toPlayer" data-id="${p.id}"><span class="dor">${p.dorsal}</span>${esc(p.name)}</td>` : cell(c, p)).join('')}</tr>`).join('')}
     </tbody></table></div>`;
-
-  // minutes share
-  const shOpts = [['tot', 'Total'], ['pg', 'Media'], ...gs.map(g => [String(g.n), 'J' + g.j])];
-  if (!shOpts.some(o => o[0] === S.share)) S.share = 'tot';
-  let shareRows;
-  if (S.share === 'tot' || S.share === 'pg') shareRows = Object.values(A.P).map(p => ({ p, s: S.share === 'tot' ? p.sec : p.sec / n }));
-  else { const g = gs.find(x => String(x.n) === S.share); shareRows = Object.entries(g.players).filter(([, x]) => x.sec > 0).map(([id, x]) => ({ p: A.P[id] || { name: (M.names[id] || {}).name, nick: (M.names[id] || {}).name, id, dorsal: '' }, s: x.sec })); }
-  shareRows.sort((a, b) => b.s - a.s);
-  const shTot = sum(shareRows, r => r.s) || 1;
-  const share = `${hbars(shareRows.map(r => ({ label: r.p.nick || r.p.name, me: r.p.id === CFG.me, v: r.s / 60, color: r.p.id === CFG.me ? 'var(--me)' : 'var(--blue)', sub: nf(r.s / shTot * 100, 0) + '%', tip: `${esc(r.p.name)}: ${mmss(r.s)}` })), { max: S.share === 'tot' ? Math.max(...shareRows.map(r => r.s / 60)) : 40, fmt: v => nf(v, 1) + "'" })}`;
 
   // quarters
   const qs = Object.entries(T.per).sort((a, b) => a[0] - b[0]);
-  const qm = Math.max(10, ...qs.map(([, x]) => Math.max(x.us, x.them) / x.n));
-  const quarters = `<div class="tw"><table><thead><tr><th>Cuarto</th><th>A favor</th><th></th><th>En contra</th><th>Dif.</th><th>Ganados</th></tr></thead><tbody>
-    ${qs.map(([k, x]) => { const won = gs.filter(g => (g.periods || []).some(q => q.p == k && q.us > q.them)).length; const df = (x.us - x.them) / x.n;
-      return `<tr><td>${pLabel(+k)}</td><td>${nf(x.us / x.n, 1)}</td><td style="width:40%"><div style="display:flex;gap:2px;height:12px"><div style="flex:1;display:flex;justify-content:flex-end"><i style="display:block;width:${x.us / x.n / qm * 100}%;background:var(--blue);border-radius:3px 0 0 3px"></i></div><div style="flex:1"><i style="display:block;height:100%;width:${x.them / x.n / qm * 100}%;background:var(--red);border-radius:0 3px 3px 0"></i></div></div></td><td>${nf(x.them / x.n, 1)}</td><td>${pmHtml(df, 1)}</td><td>${won}/${x.n}</td></tr>`; }).join('')}
-    </tbody></table></div>`;
+  const qm = Math.max(4, ...qs.map(([, x]) => Math.abs(x.us - x.them) / x.n));
+  const quarters = qs.map(([k, x]) => { const df = (x.us - x.them) / x.n;
+    return `<div class="ib" data-tip="${esc(`<b>${pLabel(+k)}</b><br>${nf(x.us / x.n, 1)} – ${nf(x.them / x.n, 1)} por partido`)}"><span>${pLabel(+k)}</span><div class="t"><span class="z"></span><i style="${df >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(df) / qm * 50}%;background:${pmCol(df)}"></i></div><b>${sgn(df, 1)}</b></div>`; }).join('');
 
-  // lineups
-  let lus = A.L.map(l => ({ ...l, p40: per40(l.pm, l.sec) }));
-  if (S.luMin === 'me') lus = lus.filter(l => l.ids.includes(CFG.me));
-  lus.sort(S.luSort === 'pm' ? (a, b) => b.pm - a.pm || b.sec - a.sec : S.luSort === 'p40' ? (a, b) => (b.sec >= 300) - (a.sec >= 300) || b.p40 - a.p40 : (a, b) => b.sec - a.sec);
-  lus = lus.slice(0, 12);
-  const lineups = lus.length ? `<div class="tw"><table><thead><tr><th>Quinteto</th><th>Min</th><th>Partidos</th><th>+/−</th><th>+/− 40'</th></tr></thead><tbody>
-    ${lus.map(l => `<tr><td><div class="lu">${l.ids.map(id => ({ id, d: (M.names[id] || {}).dorsal || '?', nm: (M.names[id] || {}).name || '' })).sort((a, b) => a.d - b.d).map(x => `<span class="${x.id === CFG.me ? 'me' : ''}" data-tip="${esc(x.nm)}">${x.d}</span>`).join('')}</div></td>
-      <td>${mmss(l.sec)}</td><td>${l.g.size}</td><td>${pmHtml(l.pm)}</td><td class="${l.sec < 300 ? 'muted' : ''}">${sgn(l.p40, 1)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sin quintetos</div>';
+  // lineups top 6
+  const lus = A.L.map(l => ({ ...l })).sort((a, b) => b.sec - a.sec).slice(0, 6);
+  const lmx = Math.max(4, ...lus.map(l => Math.abs(l.pm)));
+  const lineups = lus.map(l => `<div class="lr"><div class="lu">${l.ids.map(id => ({ id, d: (M.names[id] || {}).dorsal || '?', nm: (M.names[id] || {}).name || '' })).sort((a, b) => a.d - b.d).map(x => `<span class="${x.id === CFG.me ? 'me' : ''}" data-tip="${esc(x.nm)}">${x.d}</span>`).join('')}</div>
+    <span class="lm">${mmss(l.sec)}</span><div class="t"><span class="z"></span><i style="${l.pm >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(l.pm) / lmx * 50}%;background:${pmCol(l.pm)}"></i></div><b>${sgn(l.pm)}</b></div>`).join('');
 
   // shots
   const side = S.shot;
   const all = gs.flatMap(g => (side === 'us' ? g.shotsUs : g.shotsThem).map(s => ({ ...s, G: g })));
   const shooters = [...new Set(all.map(s => s.id).filter(Boolean))].map(id => A.P[id] || { id, name: (M.names[id] || {}).name, dorsal: (M.names[id] || {}).dorsal }).sort((a, b) => a.dorsal - b.dorsal);
   if (side !== 'us') S.shotP = 'all';
-  const fs = all.filter(s => (S.shotP === 'all' || s.id === S.shotP) && (S.shotT === 'all' || s.type === S.shotT) && (S.shotQ === 'all' || String(s.per) === S.shotQ))
-    .map(s => ({ ...s, tip: `<b>${s.type === 'T3' ? 'Triple' : 'Canasta de 2'}</b> · ${ZN[s.zone]}${s.id ? '<br>' + esc((M.names[s.id] || {}).name || '') : s.dorsal ? `<br><span class="tm">Rival #${s.dorsal}</span>` : ''}<br><span class="tm">J${s.G.j} ${esc(s.G.code)} · ${pLabel(s.per)}</span>` }));
-  const zc = ['pin', 'med', 'tri'].map(z => ({ z, n: fs.filter(s => s.zone === z).length, pts: fs.filter(s => s.zone === z).length * (z === 'tri' ? 3 : 2) }));
-  const maxQ = Math.max(4, ...gs.map(g => (g.periods || []).length));
-  const shotCtl = `<div class="ctrls">${seg('shot', [['us', 'Ataque'], ['them', 'Defensa']], side)}
-    ${side === 'us' ? `<select data-act="sel" data-k="shotP"><option value="all">Todas</option>${shooters.map(p => `<option value="${p.id}" ${S.shotP === p.id ? 'selected' : ''}>${p.dorsal} · ${esc(p.name)}</option>`).join('')}</select>` : ''}
-</div>`;
+  const fs = all.filter(s => S.shotP === 'all' || s.id === S.shotP).map(s => ({ ...s, tip: `${s.type === 'T3' ? 'Triple' : 'Canasta de 2'}${s.id ? ' · ' + esc((M.names[s.id] || {}).name || '') : ''} · J${s.G.j}` }));
   const cA = side === 'us' ? 'var(--blue)' : 'var(--red)';
-  const shots = `<div class="split"><div>${court(fs, s => s.type === 'T3' ? '#eb6834' : cA, `<span><i class="c" style="background:${cA}"></i>2P</span><span><i class="c" style="background:#eb6834"></i>3P</span>`)}</div>
-    <div>${hbars(zc.map(z => ({ label: ZN[z.z], v: z.n, color: z.z === 'tri' ? '#eb6834' : cA, sub: z.pts + ' pts' })), { max: Math.max(1, ...zc.map(z => z.n)), fmt: v => nf(v, 0) })}
-</div></div>`;
+  const zc = ['pin', 'med', 'tri'].map(z => ({ z, n: fs.filter(s => s.zone === z).length }));
+  const shotCtl = `<div class="ctrls">${seg('shot', [['us', 'Ataque'], ['them', 'Defensa']], side)}${side === 'us' ? `<select data-act="sel" data-k="shotP"><option value="all">Todas</option>${shooters.map(p => `<option value="${p.id}" ${S.shotP === p.id ? 'selected' : ''}>${p.dorsal} · ${esc(p.name)}</option>`).join('')}</select>` : ''}</div>`;
+  const shots = `<div class="split"><div>${court(fs, s => s.type === 'T3' ? '#eb6834' : cA, '')}</div><div>${hbars(zc.map(z => ({ label: ZN[z.z], v: z.n, color: z.z === 'tri' ? '#eb6834' : cA })), { max: Math.max(1, ...zc.map(z => z.n)), fmt: v => nf(v, 0) })}</div></div>`;
 
-  return kp + `<div class="grid" style="margin-top:12px">
+  return `<div class="phead"><div class="sp"></div>${seg('tmode', [['pg', 'Partido'], ['tot', 'Total'], ['p40', "40'"]], tm)}</div>` + heroK + `<div class="grid" style="margin-top:20px">
     ${card('s12', 'Partidos', games)}
-    ${card('s12', 'Plantilla', table, seg('tmode', MODES, tm))}
-    ${card('s6', 'Reparto de minutos', share, seg('share', shOpts, S.share))}
-    ${card('s6', 'Por cuartos', quarters)}
-    ${card('s12', 'Quintetos', lineups, seg('luMin', [['all', 'Todos'], ['me', 'Conmigo']], S.luMin) + seg('luSort', [['sec', 'Min'], ['pm', '+/−']], S.luSort))}
-    ${card('s12', 'Carta de tiro', shots, shotCtl)}
+    ${card('s12', 'Plantilla', table)}
+    ${card('s5', 'Por cuartos', quarters)}
+    ${card('s7', 'Quintetos', lineups)}
+    ${card('s12', 'Tiro', shots, shotCtl)}
   </div>`;
 }
 
@@ -1331,7 +1246,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
   const a = t.dataset.act;
   if (a === 'view') { S.view = t.dataset.v; go(); }
-  else if (a === 'set') { S[t.dataset.k] = t.dataset.v; ['mode', 'tmode', 'loc'].includes(t.dataset.k) && store.set(t.dataset.k, t.dataset.v); render(); }
+  else if (a === 'set') { S[t.dataset.k] = t.dataset.v; t.dataset.k === 'loc' && store.set('loc', t.dataset.v); render(); }
   else if (a === 'sort') { const k = t.dataset.k; S.sort = { k, d: S.sort.k === k ? -S.sort.d : (k === 'name' ? 1 : -1) }; render(); }
   else if (a === 'toPlayer') { S.player = t.dataset.id; store.set('player', S.player); S.view = 'jugadora'; go(); scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (a === 'game') { S.game = +t.dataset.n; S.view = 'partidos'; go(); scrollTo({ top: 0, behavior: 'smooth' }); }

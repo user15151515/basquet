@@ -34,6 +34,22 @@ h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
 #stage:hover #ctl,#stage.paused #ctl{opacity:1}
 #ctl button{background:none;border:0;padding:4px;cursor:pointer;display:flex}
 #ctl svg{width:22px;height:22px;fill:#fff}
+#ctl button.txt{font:700 14px/22px Barlow,sans-serif;color:#fff;min-width:34px;justify-content:center}
+#ctl button:hover svg,#ctl button.txt:hover{opacity:.8}
+#zr{position:absolute;right:12px;top:12px;z-index:5;display:none;background:rgba(0,0,0,.6);color:#fff;font:600 12.5px/1 Barlow,sans-serif;padding:7px 10px;border-radius:5px;cursor:pointer}
+#stage.zoom #zr{display:block}
+#stage.zoom #hit{cursor:grab}
+#sbp{position:absolute;right:12px;bottom:58px;z-index:7;display:none;flex-direction:column;gap:9px;background:#fff;color:var(--ink);border-radius:8px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:500 14px/1.2 Barlow,sans-serif;min-width:210px}
+#sbp.on{display:flex}
+#sbp label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#sbp input[type=checkbox]{accent-color:var(--navy);width:15px;height:15px}
+#sbp .rg{display:flex;align-items:center;gap:10px}
+#sbp .rg input{flex:1;accent-color:var(--navy)}
+#sbp p{margin:0;color:var(--ink3);font-size:12.5px}
+#sbp button{align-self:flex-start;background:none;border:1px solid var(--line);border-radius:5px;padding:5px 10px;font:600 13px Barlow,sans-serif;color:var(--navy);cursor:pointer}
+#sb.drag{pointer-events:auto;cursor:move}
+#sb.nolg .lg{display:none}
+#sb.noq .ex{display:none}
 #ctl .tm{font:600 13px/1 Barlow,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 #bar{flex:1;height:14px;display:flex;align-items:center;cursor:pointer}
 #bar div{position:relative;width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
@@ -111,9 +127,23 @@ aside::-webkit-scrollbar{display:none}
     <div id="sb"><div class="clip"><div class="face m"></div><div class="face a"></div></div></div>
     <div id="ctl">
       <button id="pp" title="Reproduir"><svg viewBox="0 0 24 24"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
+      <button id="b10" title="10 s enrere (fletxa esquerra)"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">10</text></svg></button>
+      <button id="f10" title="10 s endavant (fletxa dreta)"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">10</text></svg></button>
       <span class="tm" id="tm">0:00</span>
       <div id="bar"><div><i id="barf"></i></div></div>
+      <button id="spd" class="txt" title="Velocitat">1×</button>
+      <button id="bsb" title="Marcador"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zm2 2v6h5V9zm7 0v6h7V9z"/></svg></button>
       <button id="fs" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/></svg></button>
+    </div>
+    <div id="zr" title="Treure el zoom">Treure zoom</div>
+    <div id="sbp">
+      <label><input type="checkbox" data-k="on"> Mostrar marcador</label>
+      <label><input type="checkbox" data-k="logos"> Escuts</label>
+      <label><input type="checkbox" data-k="q"> Quart</label>
+      <label><input type="checkbox" data-k="anim"> Animació de cistella</label>
+      <div class="rg"><span>Mida</span><input type="range" min="50" max="170" step="5" data-k="k"></div>
+      <p>Arrossega el marcador per moure'l.</p>
+      <button id="sbr">Restablir</button>
     </div>
     <div id="cover"><b><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></b></div>
   </div>
@@ -163,13 +193,33 @@ function renderSb(t) {
   const q = st.p <= 4 ? 'Q' + st.p : 'PR';
   const html = `${teamHtml(D.h.l, 'l')}<div class="sc l">${st.l}</div><div class="sc">${st.v}</div>${teamHtml(D.h.v, 'v')}<div class="ex"><span>${q}</span></div>`;
   if (html !== lastSb) { el.querySelector('.face.m').innerHTML = html; lastSb = html; }
-  if (started) el.style.display = 'block';
+  if (started && SBP.on) el.style.display = 'block';
 }
-function scaleSb() { const k = $('#stage').clientWidth / 780; $('#sb').style.transform = `scale(${Math.max(0.42, k)})`; }
+const SBD = { on: true, logos: true, q: true, anim: true, k: 100, x: 2, y: 4 };
+let SBP = { ...SBD }; try { Object.assign(SBP, JSON.parse(localStorage.getItem('veure.sb') || '{}')); } catch (e) {}
+const sbSave = () => { try { localStorage.setItem('veure.sb', JSON.stringify(SBP)); } catch (e) {} };
+function scaleSb() {
+  const el = $('#sb'), k = $('#stage').clientWidth / 780 * SBP.k / 100;
+  el.style.transform = `scale(${Math.max(0.3, k)})`; el.style.left = SBP.x + '%'; el.style.top = SBP.y + '%';
+  el.classList.toggle('nolg', !SBP.logos); el.classList.toggle('noq', !SBP.q);
+  if (!SBP.on) el.style.display = 'none';
+}
+function sbPanel() { document.querySelectorAll('#sbp [data-k]').forEach(i => { if (i.type === 'checkbox') i.checked = !!SBP[i.dataset.k]; else i.value = SBP[i.dataset.k]; }); }
+$('#bsb').onclick = e => { e.stopPropagation(); const p = $('#sbp'); p.classList.toggle('on'); sbPanel(); $('#sb').classList.toggle('drag', p.classList.contains('on')); };
+$('#sbp').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; SBP[k] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; sbSave(); lastSb = ''; scaleSb(); if (SBP.on && started) $('#sb').style.display = 'block'; });
+$('#sbr').onclick = () => { SBP = { ...SBD }; sbSave(); sbPanel(); scaleSb(); if (started) $('#sb').style.display = 'block'; };
+document.addEventListener('click', e => { if (!e.target.closest('#sbp,#bsb,#sb')) { $('#sbp').classList.remove('on'); $('#sb').classList.remove('drag'); } });
+$('#sb').addEventListener('pointerdown', e => {
+  if (!$('#sb').classList.contains('drag')) return;
+  e.preventDefault(); const st = $('#stage').getBoundingClientRect(), r = $('#sb').getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const mv = ev => { SBP.x = Math.max(0, Math.min(95, (ev.clientX - dx - st.left) / st.width * 100)); SBP.y = Math.max(0, Math.min(92, (ev.clientY - dy - st.top) / st.height * 100)); scaleSb(); };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sbSave(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});
 function inkFor(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 160 ? '#0d0f13' : '#fff'; }
 let popT;
 function pop(e) {
-  const el = $('#sb'); if (!D.h || el.style.display === 'none') return;
+  const el = $('#sb'); if (!D.h || el.style.display === 'none' || !SBP.anim) return;
   const t = e[3] ? D.h.v : D.h.l;
   const a = el.querySelector('.face.a');
   a.style.setProperty('--tc', t.c);
@@ -229,21 +279,56 @@ $('#list').onclick = e => {
   const r = $('#stage').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
-window.addEventListener('resize', () => { scaleSb(); renderTl(); crop(); });
-document.addEventListener('fullscreenchange', () => setTimeout(() => { scaleSb(); crop(); }, 60));
+window.addEventListener('resize', () => { scaleSb(); renderTl(); crop(); zApply(); });
+document.addEventListener('fullscreenchange', () => setTimeout(() => { scaleSb(); crop(); Z.s = 1; zApply(); }, 60));
 /* Amaga la capçalera de YouTube (títol i canal): el reproductor és més alt que la
    zona visible, el vídeo queda centrat i les franges de dalt i baix queden fora. */
 function crop() {
   const st = $('#stage'), y = $('#yt'); if (!y) return;
   const x = Math.round(Math.max(64, st.clientWidth * 0.075));
-  y.style.top = -x + 'px'; y.style.height = (st.clientHeight + 2 * x) + 'px';
+  y.style.top = -x + 'px'; y.style.height = (st.clientHeight + 2 * x) + 'px'; y.style.transformOrigin = `0 ${x}px`;
 }
 const playing = () => P && P.getPlayerState && P.getPlayerState() === 1;
 function toggle() { if (!P || !P.playVideo) return; playing() ? P.pauseVideo() : P.playVideo(); }
-$('#hit').onclick = toggle; $('#pp').onclick = toggle;
+$('#pp').onclick = toggle;
+const jump = d => { if (!P || !P.getCurrentTime) return; const T = dur || D.du || Infinity; P.seekTo(Math.min(Math.max(0, P.getCurrentTime() + d), T - 0.5), true); };
+$('#b10').onclick = () => jump(-10); $('#f10').onclick = () => jump(10);
+const RATES = [0.5, 1, 1.5, 2]; let rate = 1;
+$('#spd').onclick = () => { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; if (P && P.setPlaybackRate) P.setPlaybackRate(rate); $('#spd').textContent = String(rate).replace('.', ',') + '×'; };
+/* Zoom amb la rodeta on hi ha el ratolí; arrossegar per moure's quan hi ha zoom */
+const Z = { s: 1, x: 0, y: 0 };
+function zApply() {
+  const st = $('#stage'), w = st.clientWidth, hh = st.clientHeight;
+  Z.s = Math.min(5, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
+  Z.x = Math.min(0, Math.max(w - w * Z.s, Z.x)); Z.y = Math.min(0, Math.max(hh - hh * Z.s, Z.y));
+  const y = $('#yt'); if (y) y.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  st.classList.toggle('zoom', Z.s > 1);
+}
+$('#hit').addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = $('#stage').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const ns = Math.min(5, Math.max(1, Z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  // la crop() desplaça el reproductor cap amunt: el punt sota el ratolí s'ha de mantenir fix
+  Z.x = px - (px - Z.x) * ns / Z.s; Z.y = py - (py - Z.y) * ns / Z.s; Z.s = ns; zApply();
+}, { passive: false });
+let drag = null;
+$('#hit').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
+$('#hit').addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (drag.moved && Z.s > 1) { Z.x = drag.zx + dx; Z.y = drag.zy + dy; zApply(); }
+});
+$('#hit').addEventListener('pointerup', () => { if (drag && !drag.moved) toggle(); drag = null; });
+$('#hit').addEventListener('dblclick', () => { Z.s = 1; zApply(); });
+$('#zr').onclick = () => { Z.s = 1; zApply(); };
 $('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };
 $('#bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(), T = dur || D.du; if (T) seek((e.clientX - r.left) / r.width * T); };
-document.addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); toggle(); } });
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); jump(-10); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); jump(10); }
+});
 
 /* ---- reproductor de YouTube ---- */
 let prev = null;
@@ -281,7 +366,8 @@ function show(d) {
   $('#cover').classList.remove('off'); $('#stage').classList.add('paused');
   $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   scaleSb(); renderTl(); renderList();
-  if (P && P.cueVideoById) P.cueVideoById(D.yt);
+  if (P && P.cueVideoById) { P.cueVideoById(D.yt); if (P.setPlaybackRate) P.setPlaybackRate(rate); }
+  Z.s = 1; zApply();
 }
 let SEASON = null;
 function renderSide(cur) {

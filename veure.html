@@ -43,20 +43,26 @@ h1{margin:0;font:600 26px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.03em
 #sb .face.a .pp{color:#ffcf3f;font-variant-numeric:tabular-nums}
 #sb .sc.flash{animation:scFlash 1.1s ease-out}
 @keyframes scFlash{0%{background:#ffcf3f;transform:scale(1.18)}35%{background:#ffcf3f;transform:scale(1.05)}100%{background:#f4f5f7;transform:none}}
-/* jugades */
-.bar{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
-.f{font:600 12px/1 Inter,sans-serif;border:0;border-radius:5px;padding:7px 11px;cursor:pointer;color:#fff;background:var(--c,#2a2e37);opacity:.55}
-.f.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--c,#cfd3da)}
-.f .n{opacity:.8;margin-left:6px;font-weight:500}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
-.mv{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
-.mv:hover{border-color:#3a3f4b}
-.mv.cur{border-color:var(--acc);background:#1d1a19}
-.chip{font:700 12px/1 Inter,sans-serif;color:#fff;background:var(--c);border-radius:4px;padding:5px 7px;letter-spacing:.02em}
-.mv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:13px}
-.mv .q{margin-left:auto;color:var(--ink3);font-size:12px}
+/* línia de temps */
+#tl{position:relative;height:78px;margin:18px 0 6px;cursor:pointer;user-select:none}
+#tl .track{position:absolute;left:0;right:0;top:52px;height:6px;border-radius:3px;background:#2a2e37}
+#tl .lb{position:absolute;transform:translateX(-50%);font:700 11px/16px Inter,sans-serif;padding:0 5px;border-radius:3px;background:var(--c);color:#fff;white-space:nowrap;z-index:2}
+#tl .lb::after{content:"";position:absolute;left:var(--lx,50%);top:16px;width:1.5px;height:calc(var(--h) - 8px);background:var(--c);transform:translateX(-50%)}
+#tl .lb:hover{filter:brightness(1.15)}
+#tl .qd{position:absolute;top:62px;transform:translateX(-50%);font:600 11px/1 Inter,sans-serif;color:var(--ink3)}
+#tl .qd i{position:absolute;left:50%;top:-12px;width:1px;height:10px;background:#4a4f5c}
+#tl .ph{position:absolute;top:46px;width:2px;height:18px;background:var(--acc);border-radius:1px;transform:translateX(-1px);z-index:3;pointer-events:none}
+.ch{margin:22px 0 8px;font:600 12px/1 Inter,sans-serif;color:var(--ink3);text-transform:uppercase;letter-spacing:.08em}
+/* cronologia */
+#list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.mv{display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.mv:hover{background:#16181d}
+.mv.cur{background:#1d1a19;box-shadow:inset 3px 0 0 var(--acc)}
+.chip{font:700 12px/1 Inter,sans-serif;color:#fff;background:var(--c);border-radius:4px;padding:5px 8px;letter-spacing:.02em}
+.mv .q{width:28px;color:var(--ink3);font-size:12px;font-weight:600}
+.mv .t{margin-left:auto;color:var(--ink2);font-variant-numeric:tabular-nums;font-size:13px}
 .empty{color:var(--ink3);padding:30px 0;text-align:center}
-@media (max-width:640px){.wrap{padding:12px 10px 30px}h1{font-size:21px}#stage{border-radius:6px}#list{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.wrap{padding:12px 10px 30px}h1{font-size:21px}#stage{border-radius:6px}#tl .lb{font-size:10px;padding:0 4px}}
 </style>
 </head>
 <body>
@@ -67,7 +73,8 @@ h1{margin:0;font:600 26px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.03em
     <div id="sb"><div class="clip"><div class="face m"></div><div class="face a"></div></div></div>
     <button id="fs" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/></svg></button>
   </div>
-  <div class="bar" id="bar"></div>
+  <div id="tl"></div>
+  <div class="ch">Cronologia</div>
   <div id="list"></div>
 </div>
 <script>
@@ -76,7 +83,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const disp = t => t === '⭐' ? '★' : t;
-let D = null, P = null, filter = null;
+let D = null, P = null, started = false;
 
 async function unpack(h) {
   const b64 = h.replace(/-/g, '+').replace(/_/g, '/');
@@ -108,9 +115,9 @@ function renderSb(t) {
   const el = $('#sb'); if (!D.h) return;
   const st = stateAt(t); if (!st) return;
   const q = st.p <= 4 ? 'Q' + st.p : 'PR';
-  const html = `${teamHtml(D.h.l, 'l')}<div class="sc l">${st.l}</div><div class="sc">${st.v}</div>${teamHtml(D.h.v, 'v')}<div class="ex"><span>${q}</span><span class="mn">≈ ${Math.ceil(st.clock / 60)}'</span></div>`;
+  const html = `${teamHtml(D.h.l, 'l')}<div class="sc l">${st.l}</div><div class="sc">${st.v}</div>${teamHtml(D.h.v, 'v')}<div class="ex"><span>${q}</span></div>`;
   if (html !== lastSb) { el.querySelector('.face.m').innerHTML = html; lastSb = html; }
-  el.style.display = 'block';
+  if (started) el.style.display = 'block';
 }
 function scaleSb() { const k = $('#stage').clientWidth / 780; $('#sb').style.transform = `scale(${Math.max(0.42, k)})`; }
 function inkFor(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 160 ? '#0d0f13' : '#fff'; }
@@ -129,24 +136,49 @@ function pop(e) {
   }, 3400);
 }
 
-/* ---- jugades ---- */
+/* ---- línia de temps i cronologia ---- */
+let dur = 0;
+const pre = () => D.pre ?? 7;
+function seek(t) { if (!P || !P.seekTo) return; P.seekTo(Math.max(0, t), true); P.playVideo(); }
 function quarterAt(t) { const s = stateAt(t); return s ? (s.p <= 4 ? 'Q' + s.p : 'PR') : ''; }
+function quarters() {
+  const out = []; if (!D.sb) return out; let last = 0;
+  for (const x of D.sb) if (x[3] !== last) { out.push([x[0], x[3]]); last = x[3]; }
+  return out;
+}
+function renderTl() {
+  const total = D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
+  const el = $('#tl'); if (!total) { el.innerHTML = ''; return; }
+  const pct = t => Math.min(100, Math.max(0, t / total * 100));
+  let h = '<div class="track"></div>';
+  for (const [t, p] of quarters()) h += `<span class="qd" style="left:${pct(t)}%"><i></i>${p <= 4 ? 'Q' + p : 'PR'}</span>`;
+  // marques amb l'etiqueta, en fins a tres files perquè no es trepitgin
+  const rows = [-1e9, -1e9, -1e9], gap = 44 / Math.max(200, el.clientWidth) * 100;
+  D.m.forEach(([t, tag], i) => {
+    const x = pct(t);
+    let r = rows.findIndex(v => x - v > gap); if (r < 0) r = rows.indexOf(Math.min(...rows));
+    rows[r] = x;
+    const al = x < 3 ? 'translateX(-4px)' : x > 97 ? 'translateX(calc(-100% + 4px))' : 'translateX(-50%)';
+    const lx = x < 3 ? '4px' : x > 97 ? 'calc(100% - 4px)' : '50%';
+    h += `<span class="lb" data-i="${i}" style="left:${x}%;top:${r * 17}px;transform:${al};--lx:${lx};--c:${D.tg[tag] || '#475569'};--h:${44 - r * 17}px">${esc(disp(tag))}</span>`;
+  });
+  h += '<span class="ph" id="ph"></span>';
+  el.innerHTML = h; el.dataset.total = total;
+}
+function movePh(t) { const el = $('#tl'), ph = $('#ph'), total = +el.dataset.total; if (ph && total) ph.style.left = Math.min(100, t / total * 100) + '%'; }
+$('#tl').onclick = e => {
+  const lb = e.target.closest('.lb');
+  if (lb) { seek(D.m[+lb.dataset.i][0] - pre()); return; }
+  const r = $('#tl').getBoundingClientRect(), total = +$('#tl').dataset.total;
+  if (total) seek((e.clientX - r.left) / r.width * total);
+};
 function renderList() {
-  const cnt = {}; for (const [, tag] of D.m) cnt[tag] = (cnt[tag] || 0) + 1;
-  $('#bar').innerHTML = `<button class="f ${!filter ? 'on' : ''}" data-t="">Totes<span class="n">${D.m.length}</span></button>` +
-    Object.keys(cnt).map(t => `<button class="f ${filter === t ? 'on' : ''}" data-t="${esc(t)}" style="--c:${D.tg[t] || '#475569'}">${esc(disp(t))}<span class="n">${cnt[t]}</span></button>`).join('');
-  const items = D.m.map((x, i) => [x, i]).filter(([x]) => !filter || x[1] === filter);
-  $('#list').innerHTML = items.length ? items.map(([x, i]) => `<button class="mv" data-i="${i}"><span class="chip" style="--c:${D.tg[x[1]] || '#475569'}">${esc(disp(x[1]))}</span><span class="t">${fmt(x[0])}</span>${D.h ? `<span class="q">${quarterAt(x[0])}</span>` : ''}</button>`).join('')
+  $('#list').innerHTML = D.m.length ? D.m.map(([t, tag], i) => `<button class="mv" data-i="${i}">${D.h ? `<span class="q">${quarterAt(t)}</span>` : ''}<span class="chip" style="--c:${D.tg[tag] || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(t)}</span></button>`).join('')
     : '<div class="empty">No hi ha jugades marcades.</div>';
 }
-$('#bar').onclick = e => { const b = e.target.closest('.f'); if (!b) return; filter = b.dataset.t || null; renderList(); };
-$('#list').onclick = e => {
-  const b = e.target.closest('.mv'); if (!b || !P) return;
-  const t = D.m[+b.dataset.i][0];
-  P.seekTo(Math.max(0, t - (D.pre ?? 7)), true); P.playVideo();
-};
+$('#list').onclick = e => { const b = e.target.closest('.mv'); if (b) seek(D.m[+b.dataset.i][0] - pre()); };
 $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
-window.addEventListener('resize', scaleSb);
+window.addEventListener('resize', () => { scaleSb(); renderTl(); });
 document.addEventListener('fullscreenchange', () => setTimeout(scaleSb, 60));
 
 /* ---- reproductor de YouTube ---- */
@@ -154,6 +186,9 @@ let prev = null;
 function tick() {
   if (P && P.getCurrentTime) {
     const t = P.getCurrentTime(), playing = P.getPlayerState && P.getPlayerState() === 1;
+    if (playing && !started) { started = true; }
+    if (!dur && P.getDuration && P.getDuration() > 0) { dur = P.getDuration(); renderTl(); }
+    movePh(t);
     renderSb(t);
     if (playing && prev != null && t > prev && t - prev < 1.5 && D.pp) for (const e of D.pp) if (e[0] > prev && e[0] <= t) { renderSb(t); pop(e); }
     prev = t;
@@ -174,7 +209,7 @@ window.onYouTubeIframeAPIReady = () => {
   const title = D.h ? `${shortName(D.h.l.n)} ${D.h.f[0]} – ${D.h.f[1]} ${shortName(D.h.v.n)}` : D.ti;
   $('#ti').textContent = title; document.title = title;
   if (D.dt) $('#dt').textContent = new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-  scaleSb(); renderList();
+  scaleSb(); renderTl(); renderList();
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 })();
 </script>

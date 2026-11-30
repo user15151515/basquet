@@ -61,15 +61,16 @@ h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
 @keyframes scFlash{0%{background:#ffcf3f;transform:scale(1.18)}35%{background:#ffcf3f;transform:scale(1.05)}100%{background:#f4f5f7;transform:none}}
 /* temporada */
 .lay{display:block}
-.lay.multi{display:grid;grid-template-columns:200px minmax(0,1fr);gap:34px}
+.lay.multi{display:grid;grid-template-columns:240px minmax(0,1fr);gap:30px}
 aside{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none;padding-top:4px}
 aside::-webkit-scrollbar{display:none}
-.mi{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:7px 0 7px 12px;margin:0 0 2px;cursor:pointer;color:var(--ink2);font:inherit}
+.mi{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:8px 2px 8px 12px;margin:0 0 2px;cursor:pointer;color:var(--ink2);font:600 17px/1.2 Barlow,sans-serif}
 .mi:hover{color:var(--navy)}
-.mi.on{border-left-color:var(--yel);color:var(--navy)}
-.mi b{display:block;font:600 15px/1.2 Barlow,sans-serif;color:inherit}
-.mi.on b{font-weight:700}
-.mi span{font-size:12.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.mi.on{border-left-color:var(--yel);color:var(--navy);font-weight:700}
+.mi .j{min-width:28px;font-size:13px;color:var(--ink3);font-weight:600}
+.mi b{flex:1;min-width:0;font:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .r{font:inherit;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mi .r.w{color:#15803d}.mi .r.l{color:#dc2626}
 #msel{width:100%;margin-bottom:14px;background:#fff;color:var(--navy);border:1px solid var(--line);border-radius:6px;padding:10px;font:600 15px Barlow,sans-serif}
 /* línia de temps */
 #tl{position:relative;height:78px;margin:18px 0 6px;cursor:pointer;user-select:none}
@@ -286,11 +287,17 @@ let SEASON = null;
 function renderSide(cur) {
   const list = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''));
   const own = n => /CLARET/i.test(n || '');
-  const lab = d => !d.h ? d.ti : own(d.h.l.n) ? shortName(d.h.v.n) : own(d.h.v.n) ? shortName(d.h.l.n) + ' (fora)' : `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}`;
+  // nom curt: el de la carpeta sense CASA/FORA (p. ex. "MINGUELLA")
+  const lab = d => {
+    const c = (d.carpeta || '').split('/').pop().replace(/\s+(CASA|FORA)$/i, '').trim();
+    if (c) return c;
+    return !d.h ? d.ti : own(d.h.l.n) ? shortName(d.h.v.n) : own(d.h.v.n) ? shortName(d.h.l.n) : `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}`;
+  };
   const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
-  const day = d => d.dt ? new Date(d.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '';
-  $('#ml').innerHTML = list.map(([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><b>${esc(lab(d))}</b><span>${esc([day(d), res(d)].filter(Boolean).join(' · '))}</span></button>`).join('');
-  $('#msel').innerHTML = list.map(([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(lab(d) + (res(d) ? ' · ' + res(d) : ''))}</option>`).join('');
+  const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ? 0 : own(d.h.v.n) ? 1 : -1; if (me < 0 || a === b) return ''; return (me === 0 ? a > b : b > a) ? 'w' : 'l'; };
+  const jn = d => d.j ? 'J' + d.j : '';
+  $('#ml').innerHTML = list.map(([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span><b>${esc(lab(d))}</b><span class="r ${wl(d)}">${res(d)}</span></button>`).join('');
+  $('#msel').innerHTML = list.map(([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc([jn(d), lab(d), res(d)].filter(Boolean).join(' · '))}</option>`).join('');
 }
 function pick(k) {
   if (!SEASON.partits[k]) return;

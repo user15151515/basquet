@@ -43,6 +43,19 @@ h1{margin:0;font:600 26px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.03em
 #sb .face.a .pp{color:#ffcf3f;font-variant-numeric:tabular-nums}
 #sb .sc.flash{animation:scFlash 1.1s ease-out}
 @keyframes scFlash{0%{background:#ffcf3f;transform:scale(1.18)}35%{background:#ffcf3f;transform:scale(1.05)}100%{background:#f4f5f7;transform:none}}
+/* temporada */
+.lay{display:block}
+.lay.multi{display:grid;grid-template-columns:230px minmax(0,1fr);gap:26px}
+.wrap{max-width:1280px}
+aside{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none}
+aside::-webkit-scrollbar{display:none}
+.sz{font:600 12px/1 Inter,sans-serif;color:var(--ink3);text-transform:uppercase;letter-spacing:.08em;margin:6px 0 12px}
+.mi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;margin-bottom:4px;cursor:pointer;color:var(--ink2);font:inherit}
+.mi:hover{background:var(--panel)}
+.mi.on{background:var(--panel);color:var(--ink);box-shadow:inset 3px 0 0 var(--acc)}
+.mi b{display:block;font:600 17px/1.15 "Barlow Condensed",sans-serif;letter-spacing:.03em;text-transform:uppercase;color:inherit}
+.mi span{font-size:12px;color:var(--ink3)}
+#msel{width:100%;margin-bottom:12px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
 /* línia de temps */
 #tl{position:relative;height:78px;margin:18px 0 6px;cursor:pointer;user-select:none}
 #tl .track{position:absolute;left:0;right:0;top:52px;height:6px;border-radius:3px;background:#2a2e37}
@@ -62,11 +75,16 @@ h1{margin:0;font:600 26px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.03em
 .mv .q{width:28px;color:var(--ink3);font-size:12px;font-weight:600}
 .mv .t{margin-left:auto;color:var(--ink2);font-variant-numeric:tabular-nums;font-size:13px}
 .empty{color:var(--ink3);padding:30px 0;text-align:center}
+@media (max-width:860px){.lay.multi{display:block}aside{display:none!important}#msel.on{display:block!important}}
 @media (max-width:640px){.wrap{padding:12px 10px 30px}h1{font-size:21px}#stage{border-radius:6px}#tl .lb{font-size:10px;padding:0 4px}}
 </style>
 </head>
 <body>
 <div class="wrap">
+ <div class="lay" id="lay">
+ <aside id="side" style="display:none"><div class="sz" id="sz"></div><div id="ml"></div></aside>
+ <main>
+  <select id="msel" style="display:none"></select>
   <header><h1 id="ti">Partit</h1><span class="dt" id="dt"></span></header>
   <div id="stage">
     <div id="yt"></div>
@@ -76,6 +94,8 @@ h1{margin:0;font:600 26px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.03em
   <div id="tl"></div>
   <div class="ch">Cronologia</div>
   <div id="list"></div>
+ </main>
+ </div>
 </div>
 <script>
 'use strict';
@@ -202,14 +222,53 @@ window.onYouTubeIframeAPIReady = () => {
   P = new YT.Player('yt', { videoId: D.yt, playerVars: { rel: 0, modestbranding: 1, playsinline: 1, fs: 0 } });
   tick();
 };
-
-(async () => {
-  try { D = await unpack(location.hash.slice(1).replace(/^d=/, '')); }
-  catch (e) { $('#ti').textContent = 'Enllaç no vàlid'; $('#list').innerHTML = '<div class="empty">Aquest enllaç no conté cap partit.</div>'; $('#stage').style.display = 'none'; return; }
+function show(d) {
+  D = d; started = false; prev = null; dur = 0; lastSb = '';
+  $('#sb').style.display = 'none'; $('#sb').classList.remove('alt');
   const title = D.h ? `${shortName(D.h.l.n)} ${D.h.f[0]} – ${D.h.f[1]} ${shortName(D.h.v.n)}` : D.ti;
   $('#ti').textContent = title; document.title = title;
-  if (D.dt) $('#dt').textContent = new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   scaleSb(); renderTl(); renderList();
+  if (P && P.cueVideoById) P.cueVideoById(D.yt);
+}
+let SEASON = null;
+function renderSide(cur) {
+  const list = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''));
+  const lab = d => d.h ? `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}` : d.ti;
+  const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
+  const day = d => d.dt ? new Date(d.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '';
+  $('#ml').innerHTML = list.map(([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><b>${esc(lab(d))}</b><span>${esc([day(d), res(d)].filter(Boolean).join(' · '))}</span></button>`).join('');
+  $('#msel').innerHTML = list.map(([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(lab(d) + (res(d) ? ' · ' + res(d) : ''))}</option>`).join('');
+}
+function pick(k) {
+  if (!SEASON.partits[k]) return;
+  const qs = new URLSearchParams(location.search); qs.set('p', k);
+  history.replaceState(null, '', '?' + qs.toString());
+  renderSide(k); show(SEASON.partits[k]);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('#ml').onclick = e => { const b = e.target.closest('.mi'); if (b) pick(b.dataset.k); };
+$('#msel').onchange = e => pick(e.target.value);
+
+(async () => {
+  const qs = new URLSearchParams(location.search), t = qs.get('t');
+  try {
+    if (t) {
+      const r = await fetch(`partits/${encodeURIComponent(t)}.json?v=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('sense dades');
+      SEASON = await r.json();
+      const keys = Object.keys(SEASON.partits || {}); if (!keys.length) throw new Error('buit');
+      $('#lay').classList.add('multi'); $('#side').style.display = ''; $('#msel').classList.add('on');
+      $('#sz').textContent = 'Temporada ' + (/^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) : t);
+      const first = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''))[0][0];
+      const k = SEASON.partits[qs.get('p')] ? qs.get('p') : first;
+      renderSide(k); show(SEASON.partits[k]);
+    } else show(await unpack(location.hash.slice(1).replace(/^d=/, '')));
+  } catch (e) {
+    $('#ti').textContent = t ? 'Encara no hi ha partits publicats' : 'Enllaç no vàlid';
+    $('#list').innerHTML = '<div class="empty">No hi ha cap partit per mostrar.</div>'; $('#stage').style.display = 'none'; $('#tl').style.display = 'none';
+    return;
+  }
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 })();
 </script>

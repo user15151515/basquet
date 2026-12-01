@@ -26,10 +26,17 @@ h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
 #stage:fullscreen{border-radius:0;aspect-ratio:auto}
 #yt{position:absolute;left:0;width:100%;border:0;pointer-events:none}
 #hit{position:absolute;inset:0;z-index:3;cursor:pointer}
-#cover{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:#0b2f4d;cursor:pointer;transition:opacity .3s}
+#cover{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:#111;cursor:pointer;transition:opacity .3s}
 #cover.off{opacity:0;pointer-events:none}
-#cover b{width:78px;height:78px;border-radius:50%;background:var(--yel);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 30px rgba(0,0,0,.35)}
-#cover b svg{width:30px;height:30px;fill:var(--navy);margin-left:5px}
+#cvi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cover::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.25),rgba(0,0,0,.6))}
+#cover .cv{position:relative;display:flex;align-items:center;justify-content:center;gap:clamp(24px,7vw,90px);width:100%}
+#cover .lgx{display:flex;flex-direction:column;align-items:center;gap:10px;width:clamp(90px,20%,200px);color:#fff;font:700 clamp(13px,1.6vw,19px)/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;text-align:center;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+#cover .lgx img{width:clamp(56px,11vw,130px);height:clamp(56px,11vw,130px);object-fit:contain;filter:drop-shadow(0 4px 14px rgba(0,0,0,.5))}
+#cover .ytp{display:flex;width:clamp(54px,7vw,72px)}
+#cover .ytp svg{width:100%;height:auto}
+#cover .ytp .bg{fill:#212121;fill-opacity:.85;transition:fill .15s,fill-opacity .15s}
+#cover:hover .ytp .bg{fill:#f00;fill-opacity:1}
 #ctl{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:22px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;opacity:0;transition:opacity .25s}
 #stage:hover #ctl,#stage.paused #ctl{opacity:1}
 #ctl button{background:none;border:0;padding:4px;cursor:pointer;display:flex}
@@ -105,7 +112,11 @@ aside::-webkit-scrollbar{display:none}
 #msel{width:100%;margin-bottom:14px;background:#fff;color:var(--navy);border:1px solid var(--line);border-radius:6px;padding:10px;font:600 15px Barlow,sans-serif}
 /* línia de temps */
 /* cronologia */
-.ch{display:grid;grid-template-columns:52px 1fr auto;gap:12px;padding:9px 12px;background:var(--yel);color:var(--navy);font:700 15px/1 Barlow,sans-serif}
+.ch{display:grid;grid-template-columns:52px 1fr auto;gap:12px;padding:9px 12px;background:var(--bg);color:var(--ink2);border-bottom:2px solid var(--line);font:700 13px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.05em}
+.mh{padding:14px 12px 7px;font:700 15px/1.2 Barlow,sans-serif;color:var(--navy);background:var(--bg);display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.mh .j{font-size:12.5px;color:var(--ink3)}.mh .r{margin-left:auto;font-variant-numeric:tabular-nums}
+.mh .r.w{color:#15803d}.mh .r.l{color:#dc2626}
+.mh.cur{color:var(--navy)}.mh.cur::before{content:"";width:3px;align-self:stretch;background:var(--yel);margin:-2px 2px -2px -12px}
 .ch span:last-child{text-align:right}
 #list{display:flex;flex-direction:column;background:#fff}
 .mv{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
@@ -153,7 +164,7 @@ aside::-webkit-scrollbar{display:none}
       <p>Arrossega el marcador per moure'l.</p>
       <button id="sbr">Restablir</button>
     </div>
-    <div id="cover"><b><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></b></div>
+    <div id="cover"><img id="cvi" alt=""><div class="cv"><span id="cvl" class="lgx"></span><b class="ytp"><svg viewBox="0 0 68 48"><path class="bg" d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.3.3 34 .3 34 .3S12.7.3 7.4 1.7c-2.9.8-5.1 3.1-5.9 6C.1 13 .1 24 .1 24s0 11 1.4 16.3c.8 2.9 3 5.2 5.9 6C12.7 47.7 34 47.7 34 47.7s21.3 0 26.6-1.4c2.9-.8 5.1-3.1 5.9-6 1.4-5.3 1.4-16.3 1.4-16.3s0-11-1.4-16.3z"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></b><span id="cvr" class="lgx"></span></div></div>
   </div>
  </main>
  <section id="chron">
@@ -265,10 +276,11 @@ function renderTl() {
   for (const [[t, tag], i] of shown()) h += `<span class="mk" data-i="${i}" data-l="${esc(disp(tag))}" style="left:${pct(t)}%;--c:${D.tg[tag] || '#475569'}"></span>`;
   el.insertAdjacentHTML('beforeend', h);
 }
+const tagColor = t => (D.tg && D.tg[t]) || (SEASON && Object.values(SEASON.partits).map(d => d.tg && d.tg[t]).find(Boolean)) || '#475569';
 function renderFlt() {
-  const tags = [...new Set(D.m.map(x => x[1]))];
+  const tags = SEASON ? [...new Set(byDate().flatMap(([, d]) => d.m.map(x => x[1])))] : [...new Set(D.m.map(x => x[1]))];
   if (FT && !tags.includes(FT)) FT = null;
-  $('#flt').innerHTML = tags.length > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${D.tg[t] || '#475569'}">${esc(disp(t))}</button>`).join('') : '';
+  $('#flt').innerHTML = tags.length > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${tagColor(t)}">${esc(disp(t))}</button>`).join('') : '';
   $('#only').style.display = FT ? '' : 'none';
 }
 $('#flt').onclick = e => {
@@ -278,13 +290,27 @@ $('#flt').onclick = e => {
   history.replaceState(null, '', '?' + qs.toString() + location.hash);
   renderFlt(); renderTl(); renderList();
 };
+const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(t)}</span></button>`;
+function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
 function renderList() {
+  // amb una etiqueta triada a la web de la temporada: les jugades de tots els partits
+  if (SEASON && FT) {
+    let h = '';
+    for (const [k, d] of byDate()) {
+      const L = d.m.map((x, i) => [x, i]).filter(([x]) => x[1] === FT); if (!L.length) continue;
+      h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>`;
+      h += L.map(([[t, tag], i]) => row(d, k, t, tag, i)).join('');
+    }
+    $('#list').innerHTML = h || '<div class="empty">No hi ha jugades amb aquesta etiqueta.</div>';
+    return;
+  }
   const L = shown();
-  $('#list').innerHTML = L.length ? L.map(([[t, tag], i]) => `<button class="mv" data-i="${i}">${D.h ? `<span class="q">${quarterAt(t)}</span>` : ''}<span class="chip" style="--c:${D.tg[tag] || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(t)}</span></button>`).join('')
-    : '<div class="empty">No hi ha jugades marcades.</div>';
+  $('#list').innerHTML = L.length ? L.map(([[t, tag], i]) => row(D, null, t, tag, i)).join('') : '<div class="empty">No hi ha jugades marcades.</div>';
 }
 $('#list').onclick = e => {
+  const mh = e.target.closest('.mh'); if (mh) { if (mh.dataset.k !== CUR) pick(mh.dataset.k); return; }
   const b = e.target.closest('.mv'); if (!b) return;
+  if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, d.m[+b.dataset.i][0] - (d.pre ?? 7)); renderList(); return; }
   seek(D.m[+b.dataset.i][0] - pre());
   const r = $('#stage').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
@@ -364,12 +390,18 @@ function tick() {
       if (!inside && Date.now() - (window.__aj || 0) > 1500) {
         const nx = L.find(m => m - pre() > t);
         window.__aj = Date.now();
-        if (nx != null) P.seekTo(Math.max(0, nx - pre()), true); else P.pauseVideo();
+        if (nx != null) P.seekTo(Math.max(0, nx - pre()), true);
+        else {
+          const seq = SEASON ? byDate() : [], i = seq.findIndex(([k]) => k === CUR);
+          const nxt = seq.slice(i + 1).find(([, d]) => d.m.some(x => x[1] === FT));
+          if (nxt) { const d = nxt[1], m0 = d.m.find(x => x[1] === FT)[0]; pick(nxt[0], m0 - (d.pre ?? 7)); renderList(); }
+          else P.pauseVideo();
+        }
       }
     }
     // jugada actual
     let cur = -1; D.m.forEach((x, i) => { if (x[0] - (D.pre ?? 7) <= t && t <= x[0] + 6) cur = i; });
-    document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', +b.dataset.i === cur));
+    document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', +b.dataset.i === cur && (!b.dataset.k || b.dataset.k === CUR)));
   }
   setTimeout(tick, 150);
 }
@@ -377,39 +409,51 @@ window.onYouTubeIframeAPIReady = () => {
   P = new YT.Player('yt', { videoId: D.yt, playerVars: { controls: 0, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, disablekb: 1, iv_load_policy: 3, cc_load_policy: 0 } });
   crop(); tick();
 };
-function show(d) {
+function cover() {
+  const im = $('#cvi'); im.onload = () => { if (im.naturalWidth < 200 && !/hqdefault/.test(im.src)) im.src = `https://i.ytimg.com/vi/${D.yt}/hqdefault.jpg`; };
+  im.src = `https://i.ytimg.com/vi/${D.yt}/maxresdefault.jpg`;
+  const side = t => t ? (t.lg ? `<img src="${esc(t.lg)}" alt="" onerror="this.remove()">` : '') + `<span>${esc(shortName(t.n))}</span>` : '';
+  $('#cvl').innerHTML = D.h ? side(D.h.l) : ''; $('#cvr').innerHTML = D.h ? side(D.h.v) : '';
+}
+function show(d, at) {
   D = d; started = false; prev = null; dur = 0; lastSb = '';
   $('#sb').style.display = 'none'; $('#sb').classList.remove('alt');
   const title = D.h ? `${shortName(D.h.l.n)} ${D.h.f[0]} – ${D.h.f[1]} ${shortName(D.h.v.n)}` : D.ti;
   $('#ti').innerHTML = D.h ? `${esc(shortName(D.h.l.n))}<span class="r">${D.h.f[0]} – ${D.h.f[1]}</span>${esc(shortName(D.h.v.n))}` : esc(D.ti);
   document.title = title;
-  $('#cover').classList.remove('off'); $('#stage').classList.add('paused');
+  $('#cover').classList.toggle('off', at != null); $('#stage').classList.add('paused');
+  cover();
   $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   scaleSb(); renderFlt(); renderTl(); renderList();
-  if (P && P.cueVideoById) { P.cueVideoById(D.yt); if (P.setPlaybackRate) P.setPlaybackRate(rate); }
+  if (P && P.cueVideoById) {
+    if (at != null && P.loadVideoById) P.loadVideoById({ videoId: D.yt, startSeconds: Math.max(0, at) }); else P.cueVideoById(D.yt);
+    if (P.setPlaybackRate) P.setPlaybackRate(rate);
+  }
   Z.s = 1; zApply();
 }
 let SEASON = null;
+const own = n => /CLARET/i.test(n || '');
+// nom curt: el de la carpeta sense CASA/FORA (p. ex. "MINGUELLA")
+const lab = d => {
+  const c = (d.carpeta || '').split('/').pop().replace(/\s+(CASA|FORA)$/i, '').trim();
+  if (c) return c;
+  return !d.h ? d.ti : own(d.h.l.n) ? shortName(d.h.v.n) : own(d.h.v.n) ? shortName(d.h.l.n) : `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}`;
+};
+const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
+const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ? 0 : own(d.h.v.n) ? 1 : -1; if (me < 0 || a === b) return ''; return (me === 0 ? a > b : b > a) ? 'w' : 'l'; };
+const jn = d => d.j ? 'J' + d.j : '';
+let CUR = null; // partit obert (mode temporada)
+const byDate = () => Object.entries(SEASON.partits).sort((a, b) => (a[1].dt || '').localeCompare(b[1].dt || ''));
 function renderSide(cur) {
-  const list = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''));
-  const own = n => /CLARET/i.test(n || '');
-  // nom curt: el de la carpeta sense CASA/FORA (p. ex. "MINGUELLA")
-  const lab = d => {
-    const c = (d.carpeta || '').split('/').pop().replace(/\s+(CASA|FORA)$/i, '').trim();
-    if (c) return c;
-    return !d.h ? d.ti : own(d.h.l.n) ? shortName(d.h.v.n) : own(d.h.v.n) ? shortName(d.h.l.n) : `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}`;
-  };
-  const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
-  const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ? 0 : own(d.h.v.n) ? 1 : -1; if (me < 0 || a === b) return ''; return (me === 0 ? a > b : b > a) ? 'w' : 'l'; };
-  const jn = d => d.j ? 'J' + d.j : '';
+  const list = byDate().reverse();
   $('#ml').innerHTML = list.map(([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span><b>${esc(lab(d))}</b><span class="r ${wl(d)}">${res(d)}</span></button>`).join('');
   $('#msel').innerHTML = list.map(([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc([jn(d), lab(d), res(d)].filter(Boolean).join(' · '))}</option>`).join('');
 }
-function pick(k) {
-  if (!SEASON.partits[k]) return;
+function pick(k, at) {
+  if (!SEASON.partits[k]) return; CUR = k;
   const qs = new URLSearchParams(location.search); qs.set('p', k);
   if (FT) qs.set('e', FT); history.replaceState(null, '', '?' + qs.toString());
-  renderSide(k); show(SEASON.partits[k]);
+  renderSide(k); show(SEASON.partits[k], at);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 $('#ml').onclick = e => { const b = e.target.closest('.mi'); if (b) pick(b.dataset.k); };
@@ -427,7 +471,7 @@ $('#msel').onchange = e => pick(e.target.value);
       $('#sz').textContent = '· Temporada ' + (/^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) : t);
       const first = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''))[0][0];
       const k = SEASON.partits[qs.get('p')] ? qs.get('p') : first;
-      renderSide(k); show(SEASON.partits[k]);
+      CUR = k; renderSide(k); show(SEASON.partits[k]);
     } else show(await unpack(location.hash.slice(1).replace(/^d=/, '')));
   } catch (e) {
     $('#ti').textContent = t ? 'Encara no hi ha partits publicats' : 'Enllaç no vàlid';

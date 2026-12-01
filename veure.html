@@ -173,7 +173,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
  </main>
  <section id="chron">
   <div id="fbox"><div class="fh">Veure només</div><div id="flt"></div>
-  <label id="only" style="display:none"><input type="checkbox" id="onlyC" checked> Reproduir només aquestes jugades</label></div>
+  <label id="only" style="display:none"><input type="checkbox" id="onlyC"> Reproduir només aquestes jugades</label></div>
   <div class="ch"><span>Quart</span><span>Jugada</span><span>Temps</span></div>
   <div id="list"></div>
  </section>
@@ -426,7 +426,16 @@ function cover() {
   const side = t => t ? (t.lg ? `<img src="${esc(t.lg)}" alt="" onerror="this.remove()">` : '') + `<span>${esc(shortName(t.n))}</span>` : '';
   $('#cvl').innerHTML = D.h ? side(D.h.l) : ''; $('#cvr').innerHTML = D.h ? side(D.h.v) : '';
 }
+// Una mateixa etiqueta escrita diferent (èlia / ÈLIA) compta com una de sola
+const normTag = t => t === '⭐' || t === '★' ? t : String(t).normalize('NFC').toUpperCase();
+function normData(d) {
+  if (!d || d._n) return d;
+  d.m = (d.m || []).map(([t, g]) => [t, normTag(g)]);
+  const tg = {}; for (const [k, c] of Object.entries(d.tg || {})) if (!tg[normTag(k)]) tg[normTag(k)] = c; d.tg = tg;
+  d._n = 1; return d;
+}
 function show(d, at) {
+  normData(d);
   D = d; started = false; prev = null; dur = 0; lastSb = '';
   $('#sb').style.display = 'none'; $('#sb').classList.remove('alt');
   const title = D.h ? `${shortName(D.h.l.n)} ${D.h.f[0]} – ${D.h.f[1]} ${shortName(D.h.v.n)}` : D.ti;
@@ -476,7 +485,7 @@ $('#msel').onchange = e => pick(e.target.value);
     if (t) {
       const r = await fetch(`partits/${encodeURIComponent(t)}.json?v=${Date.now()}`, { cache: 'no-store' });
       if (!r.ok) throw new Error('sense dades');
-      SEASON = await r.json();
+      SEASON = await r.json(); Object.values(SEASON.partits || {}).forEach(normData);
       const keys = Object.keys(SEASON.partits || {}); if (!keys.length) throw new Error('buit');
       $('#lay').classList.add('multi'); $('#side').style.display = ''; $('#msel').classList.add('on');
       $('#sz').textContent = '· Temporada ' + (/^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) : t);

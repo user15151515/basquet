@@ -327,7 +327,7 @@ $('#list').onclick = e => {
 };
 $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
 window.addEventListener('resize', () => { scaleSb(); crop(); zApply(); });
-document.addEventListener('fullscreenchange', () => setTimeout(() => { scaleSb(); crop(); Z.s = 1; zApply(); }, 60));
+document.addEventListener('fullscreenchange', () => setTimeout(() => { scaleSb(); crop(); zReset(); }, 60));
 /* Amaga la capçalera de YouTube (títol i canal): el reproductor és més alt que la
    zona visible, el vídeo queda centrat i les franges de dalt i baix queden fora. */
 function crop() {
@@ -351,23 +351,35 @@ function zApply() {
   const y = $('#yt'); if (y) y.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
   st.classList.toggle('zoom', Z.s > 1);
 }
+// zoom suau: la rodeta fixa un objectiu i cada fotograma s'hi acosta, amb el punt del ratolí quiet
+const ZT = { s: 1, px: 0, py: 0, cx: 0, cy: 0, raf: 0 };
+function zStep() {
+  ZT.raf = 0; const d = ZT.s - Z.s;
+  Z.s = Math.abs(d) < 0.002 ? ZT.s : Z.s + d * 0.35;
+  Z.x = ZT.px - ZT.cx * Z.s; Z.y = ZT.py - ZT.cy * Z.s; zApply();
+  if (Z.s !== ZT.s) ZT.raf = requestAnimationFrame(zStep);
+}
+function zStop() { if (ZT.raf) cancelAnimationFrame(ZT.raf); ZT.raf = 0; ZT.s = Z.s; }
+function zReset() { zStop(); Z.s = 1; ZT.s = 1; zApply(); }
 $('#hit').addEventListener('wheel', e => {
   e.preventDefault();
   const r = $('#stage').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-  const ns = Math.min(5, Math.max(1, Z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-  // la crop() desplaça el reproductor cap amunt: el punt sota el ratolí s'ha de mantenir fix
-  Z.x = px - (px - Z.x) * ns / Z.s; Z.y = py - (py - Z.y) * ns / Z.s; Z.s = ns; zApply();
+  let dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  dy = Math.max(-150, Math.min(150, dy));
+  ZT.s = Math.min(5, Math.max(1, ZT.s * Math.exp(-dy * 0.0024))); if (ZT.s < 1.02) ZT.s = 1;
+  ZT.px = px; ZT.py = py; ZT.cx = (px - Z.x) / Z.s; ZT.cy = (py - Z.y) / Z.s;
+  if (!ZT.raf) ZT.raf = requestAnimationFrame(zStep);
 }, { passive: false });
 let drag = null;
-$('#hit').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
+$('#hit').addEventListener('pointerdown', e => { zStop(); drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
 $('#hit').addEventListener('pointermove', e => {
   if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
   if (drag.moved && Z.s > 1) { Z.x = drag.zx + dx; Z.y = drag.zy + dy; zApply(); }
 });
 $('#hit').addEventListener('pointerup', () => { if (drag && !drag.moved) toggle(); drag = null; });
-$('#hit').addEventListener('dblclick', () => { Z.s = 1; zApply(); });
-$('#zr').onclick = () => { Z.s = 1; zApply(); };
+$('#hit').addEventListener('dblclick', zReset);
+$('#zr').onclick = zReset;
 $('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };
 $('#bar').onclick = e => {
   const mk = e.target.closest('.mk'); if (mk) { seek(D.m[+mk.dataset.i][0] - pre()); return; }
@@ -449,7 +461,7 @@ function show(d, at) {
     if (at != null && P.loadVideoById) P.loadVideoById({ videoId: D.yt, startSeconds: Math.max(0, at) }); else P.cueVideoById(D.yt);
     if (P.setPlaybackRate) P.setPlaybackRate(rate);
   }
-  Z.s = 1; zApply();
+  zReset();
 }
 let SEASON = null;
 const own = n => /CLARET/i.test(n || '');

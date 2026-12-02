@@ -24,7 +24,8 @@ h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
 /* vídeo */
 #stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
 #stage:fullscreen{border-radius:0;aspect-ratio:auto}
-#yt{position:absolute;left:0;width:100%;border:0;pointer-events:none}
+#yt{position:absolute;left:0;width:100%;border:0;pointer-events:none;will-change:transform;transition:transform .16s cubic-bezier(.25,.8,.3,1)}
+#stage.drag #yt{transition:none}
 #hit{position:absolute;inset:0;z-index:3;cursor:pointer}
 #cover{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:#111;cursor:pointer;transition:opacity .3s}
 #cover.off{opacity:0;pointer-events:none}
@@ -348,36 +349,27 @@ function zApply() {
   const st = $('#stage'), w = st.clientWidth, hh = st.clientHeight;
   Z.s = Math.min(5, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
   Z.x = Math.min(0, Math.max(w - w * Z.s, Z.x)); Z.y = Math.min(0, Math.max(hh - hh * Z.s, Z.y));
-  const y = $('#yt'); if (y) y.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
-  st.classList.toggle('zoom', Z.s > 1);
+  const y = $('#yt'); if (y) y.style.transform = `translate3d(${Z.x}px,${Z.y}px,0) scale(${Z.s})`;
+  if (st.classList.contains('zoom') !== Z.s > 1) st.classList.toggle('zoom', Z.s > 1);
 }
-// zoom suau: la rodeta fixa un objectiu i cada fotograma s'hi acosta, amb el punt del ratolí quiet
-const ZT = { s: 1, px: 0, py: 0, cx: 0, cy: 0, raf: 0 };
-function zStep() {
-  ZT.raf = 0; const d = ZT.s - Z.s;
-  Z.s = Math.abs(d) < 0.002 ? ZT.s : Z.s + d * 0.35;
-  Z.x = ZT.px - ZT.cx * Z.s; Z.y = ZT.py - ZT.cy * Z.s; zApply();
-  if (Z.s !== ZT.s) ZT.raf = requestAnimationFrame(zStep);
-}
-function zStop() { if (ZT.raf) cancelAnimationFrame(ZT.raf); ZT.raf = 0; ZT.s = Z.s; }
-function zReset() { zStop(); Z.s = 1; ZT.s = 1; zApply(); }
+// zoom fluid: es calcula el zoom final i l'animació la fa el navegador (transició CSS)
+function zReset() { Z.s = 1; zApply(); }
 $('#hit').addEventListener('wheel', e => {
   e.preventDefault();
   const r = $('#stage').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
   let dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
   dy = Math.max(-150, Math.min(150, dy));
-  ZT.s = Math.min(5, Math.max(1, ZT.s * Math.exp(-dy * 0.0024))); if (ZT.s < 1.02) ZT.s = 1;
-  ZT.px = px; ZT.py = py; ZT.cx = (px - Z.x) / Z.s; ZT.cy = (py - Z.y) / Z.s;
-  if (!ZT.raf) ZT.raf = requestAnimationFrame(zStep);
+  let ns = Math.min(5, Math.max(1, Z.s * Math.exp(-dy * 0.0024))); if (ns < 1.02) ns = 1;
+  Z.x = px - (px - Z.x) * ns / Z.s; Z.y = py - (py - Z.y) * ns / Z.s; Z.s = ns; zApply();
 }, { passive: false });
 let drag = null;
-$('#hit').addEventListener('pointerdown', e => { zStop(); drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
+$('#hit').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
 $('#hit').addEventListener('pointermove', e => {
   if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
-  if (drag.moved && Z.s > 1) { Z.x = drag.zx + dx; Z.y = drag.zy + dy; zApply(); }
+  if (drag.moved && Z.s > 1) { $('#stage').classList.add('drag'); Z.x = drag.zx + dx; Z.y = drag.zy + dy; zApply(); }
 });
-$('#hit').addEventListener('pointerup', () => { if (drag && !drag.moved) toggle(); drag = null; });
+$('#hit').addEventListener('pointerup', () => { $('#stage').classList.remove('drag'); if (drag && !drag.moved) toggle(); drag = null; });
 $('#hit').addEventListener('dblclick', zReset);
 $('#zr').onclick = zReset;
 $('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };

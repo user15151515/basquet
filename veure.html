@@ -314,7 +314,9 @@ const vis = (d, t) => !epOn(d) || inSeg(d, t);
 const shown = () => D.m.map((x, i) => [x, i]).filter(([x]) => (!FT || x[1] === FT) && vis(D, x[0]));
 const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
 // trams que es reprodueixen amb "Reproduir només": jugades de l'etiqueta o trams a pista
-function spans(d) { const p = d.pre ?? 7; return d.m.filter(x => x[1] === FT && vis(d, x[0])).map(x => [x[0] - p, x[0] + 6]); }
+// on comença la reproducció d'una jugada: uns segons abans, però mai dins del clip anterior
+const from = (d, t) => { let s = t - (d.pre ?? 7); if (d.cb) { let c0 = 0; for (const c of d.cb) { if (c <= t + 0.05) c0 = c; else break; } s = Math.max(s, c0); } return Math.max(0, s); };
+function spans(d) { return d.m.filter(x => x[1] === FT && vis(d, x[0])).map(x => [from(d, x[0]), x[0] + 6]); }
 // Amb l'interruptor, el vídeo es comporta com si només tingués els trossos d'ella a pista:
 // temps, barra i salts van sobre aquest vídeo virtual (els trossos enganxats un darrere l'altre)
 const VS = () => epOn(D) ? segsOf(D) : null;
@@ -439,7 +441,7 @@ $('#afl').onclick = e => {
   try { localStorage.setItem('veure.af', JSON.stringify([...AF])); } catch (er) {}
   renderActa();
 };
-$('#alist').onclick = e => { const b = e.target.closest('.av'); if (!b || b.classList.contains('nv')) return; seek(D.a[+b.dataset.i][0] - pre()); };
+$('#alist').onclick = e => { const b = e.target.closest('.av'); if (!b || b.classList.contains('nv')) return; seek(from(D, D.a[+b.dataset.i][0])); };
 /* Pantalla completa: la columna de moments i acta passa a ser una finestreta a dalt a la dreta */
 let lsT = 0;
 $('#stage').addEventListener('mousemove', e => {
@@ -463,8 +465,8 @@ $('#list').onclick = e => {
     return;
   }
   const b = e.target.closest('.mv'); if (!b) return;
-  if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, d.m[+b.dataset.i][0] - (d.pre ?? 7)); renderList(); return; }
-  seek(D.m[+b.dataset.i][0] - pre());
+  if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, from(d, d.m[+b.dataset.i][0])); renderList(); return; }
+  seek(from(D, D.m[+b.dataset.i][0]));
   const r = $('#stage').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
@@ -519,7 +521,7 @@ $('#hit').addEventListener('dblclick', zReset);
 $('#zr').onclick = zReset;
 $('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };
 $('#bar').onclick = e => {
-  const mk = e.target.closest('.mk'); if (mk) { seek(D.m[+mk.dataset.i][0] - pre()); return; }
+  const mk = e.target.closest('.mk'); if (mk) { seek(from(D, D.m[+mk.dataset.i][0])); return; }
   const r = $('#trk').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
   if (epOn(D)) { seek(v2r(f * vTot())); return; }
   const T = dur || D.du; if (T) seek(f * T);

@@ -182,8 +182,8 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
     <div id="sb"><div class="clip"><div class="face m"></div><div class="face a"></div></div></div>
     <div id="ctl">
       <button id="pp" title="Reproduir"><svg viewBox="0 0 24 24"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
-      <button id="b10" title="10 s enrere (fletxa esquerra)"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">10</text></svg></button>
-      <button id="f10" title="10 s endavant (fletxa dreta)"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">10</text></svg></button>
+      <button id="b10" title="5 s enrere (fletxa esquerra)"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">5</text></svg></button>
+      <button id="f10" title="5 s endavant (fletxa dreta)"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">5</text></svg></button>
       <span class="tm" id="tm">0:00</span>
       <div id="bar"><div id="trk"><i id="barf"></i></div></div>
       <button id="spd" class="txt" title="Velocitat">1×</button>
@@ -482,12 +482,16 @@ function crop() {
 const playing = () => P && P.getPlayerState && P.getPlayerState() === 1;
 function toggle() { if (!P || !P.playVideo) return; playing() ? P.pauseVideo() : P.playVideo(); }
 $('#pp').onclick = toggle;
+// salts de 5 s; si es prem seguit, se sumen (YouTube tarda a actualitzar el temps després de saltar)
+const SK = { v: null, at: 0 };
 const jump = d => {
   if (!P || !P.getCurrentTime) return;
-  if (epOn(D)) { P.seekTo(v2r(Math.min(Math.max(0, r2v(P.getCurrentTime()) + d), vTot() - 0.5)), true); return; }
-  const T = dur || D.du || Infinity; P.seekTo(Math.min(Math.max(0, P.getCurrentTime() + d), T - 0.5), true);
+  const now = Date.now(), ep = epOn(D), T = ep ? vTot() : (dur || D.du || Infinity);
+  const base = SK.v != null && now - SK.at < 700 ? SK.v : (ep ? r2v(P.getCurrentTime()) : P.getCurrentTime());
+  SK.v = Math.min(Math.max(0, base + d), T - 0.5); SK.at = now;
+  P.seekTo(ep ? v2r(SK.v) : SK.v, true);
 };
-$('#b10').onclick = () => jump(-10); $('#f10').onclick = () => jump(10);
+$('#b10').onclick = () => jump(-5); $('#f10').onclick = () => jump(5);
 const RATES = [0.5, 1, 1.5, 2]; let rate = 1;
 $('#spd').onclick = () => { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; if (P && P.setPlaybackRate) P.setPlaybackRate(rate); $('#spd').textContent = String(rate).replace('.', ',') + '×'; };
 /* Zoom amb la rodeta on hi ha el ratolí; arrossegar per moure's quan hi ha zoom */
@@ -529,8 +533,8 @@ $('#bar').onclick = e => {
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
-  else if (e.code === 'ArrowLeft') { e.preventDefault(); jump(-10); }
-  else if (e.code === 'ArrowRight') { e.preventDefault(); jump(10); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); jump(-5); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); jump(5); }
 });
 
 /* ---- reproductor de YouTube ---- */

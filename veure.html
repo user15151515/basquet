@@ -135,7 +135,10 @@ aside::-webkit-scrollbar{display:none}
 .iv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
 .iv:hover{background:#d6f3ee}.iv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
 .iv.nv{opacity:.45;cursor:default}.iv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
-#flt button.pi{border-style:dashed}
+#ep{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:9px 12px;border:1.5px solid var(--line);border-radius:6px;background:#fff;font:600 14px/1.2 Barlow,sans-serif;color:var(--navy);cursor:pointer}
+#ep input{accent-color:var(--navy);width:16px;height:16px}
+#ep.on{border-color:var(--yel);background:#fff6dc}
+#trk.ep{background:rgba(255,255,255,.12)}
 #bls{display:none!important}
 #stage:fullscreen #bls{display:flex!important}
 #chron.pop{position:absolute;top:14px;right:14px;z-index:6;width:340px;max-height:62%;overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;padding:8px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}
@@ -202,6 +205,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
  <section id="chron">
   <div id="fbox"><div class="fh">Veure només</div><div id="flt"></div>
   <label id="only" style="display:none"><input type="checkbox" id="onlyC"> Reproduir només aquestes jugades</label></div>
+  <label id="ep" style="display:none"><input type="checkbox" id="epC"> <span id="epL">Només quan l'Èlia és a pista</span></label>
   <div class="vt"><button data-v="m" class="on">Moments</button><button data-v="a">Acta</button></div>
   <div id="afl" style="display:none"></div>
   <div class="ch"><span>Quart</span><span id="ch2">Jugada</span><span id="ch3">Temps</span></div>
@@ -302,11 +306,29 @@ function quarters() {
 }
 let FT = new URLSearchParams(location.search).get('e') || null; // etiqueta filtrada
 const PISTA = '@pista';
-const shown = () => FT === PISTA ? [] : D.m.map((x, i) => [x, i]).filter(([x]) => !FT || x[1] === FT);
-const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
+let EP = new URLSearchParams(location.search).get('ep') === '1'; // només els trossos amb l'Èlia a pista
 const segsOf = d => (d.ei || []).flatMap(x => x[2]);
+const inSeg = (d, t) => segsOf(d).some(([a, b]) => t >= a - 0.5 && t <= b + 0.5);
+const epOn = d => EP && segsOf(d).length > 0;
+const vis = (d, t) => !epOn(d) || inSeg(d, t);
+const shown = () => D.m.map((x, i) => [x, i]).filter(([x]) => (!FT || x[1] === FT) && vis(D, x[0]));
+const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
 // trams que es reprodueixen amb "Reproduir només": jugades de l'etiqueta o trams a pista
-function spans(d) { if (FT === PISTA) return segsOf(d).map(s => [s[0], s[1]]); const p = d.pre ?? 7; return d.m.filter(x => x[1] === FT).map(x => [x[0] - p, x[0] + 6]); }
+function spans(d) { const p = d.pre ?? 7; return d.m.filter(x => x[1] === FT && vis(d, x[0])).map(x => [x[0] - p, x[0] + 6]); }
+function renderEp() {
+  const has = segsOf(D).length > 0;
+  $('#ep').style.display = has ? '' : 'none'; $('#epC').checked = EP;
+  $('#ep').classList.toggle('on', EP && has);
+  $('#epL').textContent = `Només quan ${/^[AEIOUÀÈÉÍÒÓÚ]/i.test(mateName()) ? 'l\'' : 'la '}${mateName()} és a pista`;
+  $('#trk').classList.toggle('ep', epOn(D));
+}
+$('#epC').onchange = e => {
+  EP = e.target.checked;
+  const qs = new URLSearchParams(location.search); EP ? qs.set('ep', '1') : qs.delete('ep');
+  history.replaceState(null, '', '?' + qs.toString() + location.hash);
+  renderEp(); renderTl(); renderList(); if (AV === 'a') renderActa();
+  if (EP && P && P.getCurrentTime && !inSeg(D, P.getCurrentTime())) { const s = segsOf(D).find(([a]) => a > P.getCurrentTime()) || segsOf(D)[0]; if (s) seek(s[0]); }
+};
 const clk = (p, c) => p == null ? '' : `${qName(p)} ${fmt(c)}`;
 function renderTl() {
   const total = D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
@@ -314,7 +336,7 @@ function renderTl() {
   const pct = t => Math.min(100, Math.max(0, t / total * 100));
   let h = '';
   for (const [t, p] of quarters()) if (p > 1) h += `<span class="qm" style="left:${pct(t)}%"></span>`;
-  if (FT === PISTA) for (const [a, b] of segsOf(D)) h += `<span class="sg" style="left:${pct(a)}%;width:${Math.max(0.3, pct(b) - pct(a))}%"></span>`;
+  if (epOn(D)) for (const [a, b] of segsOf(D)) h += `<span class="sg" style="left:${pct(a)}%;width:${Math.max(0.3, pct(b) - pct(a))}%"></span>`;
   for (const [[t, tag], i] of shown()) h += `<span class="mk" data-i="${i}" data-l="${esc(disp(tag))}" style="left:${pct(t)}%;--c:${D.tg[tag] || '#475569'}"></span>`;
   el.insertAdjacentHTML('beforeend', h);
 }
@@ -327,7 +349,7 @@ function placeFlt() {
 window.addEventListener('resize', placeFlt);
 function renderFlt() {
   const tags = SEASON ? [...new Set(byDate().flatMap(([, d]) => d.m.map(x => x[1])))] : [...new Set(D.m.map(x => x[1]))];
-  const hasPista = SEASON ? Object.values(SEASON.partits).some(d => d.ei && d.ei.length) : !!(D.ei && D.ei.length);
+  const hasPista = false;
   if (FT && !(tags.includes(FT) || (FT === PISTA && hasPista))) FT = null;
   const n = tags.length + (hasPista ? 1 : 0);
   $('#flt').innerHTML = n > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${tagColor(t)}">${esc(disp(t))}</button>`).join('')
@@ -349,7 +371,7 @@ function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if
 const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
 function renderList() {
   if (AV === 'm') { $('#ch2').textContent = FT === PISTA ? 'Tram a pista' : 'Jugada'; $('#ch3').textContent = FT === PISTA ? 'Durada' : 'Temps'; document.querySelector('.ch span').textContent = FT === PISTA ? '' : 'Quart'; }
-  if (FT === PISTA) {
+  if (false) {
     let h = '';
     if (SEASON) for (const [k, d] of byDate()) {
       if (!d.ei || !d.ei.length) continue;
@@ -362,7 +384,7 @@ function renderList() {
   if (SEASON && FT) {
     let h = '';
     for (const [k, d] of byDate()) {
-      const L = d.m.map((x, i) => [x, i]).filter(([x]) => x[1] === FT); if (!L.length) continue;
+      const L = d.m.map((x, i) => [x, i]).filter(([x]) => x[1] === FT && vis(d, x[0])); if (!L.length) continue;
       h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>`;
       h += L.map(([[t, tag], i]) => row(d, k, t, tag, i)).join('');
     }
@@ -388,7 +410,7 @@ function renderActa() {
   if (!D.a) { $('#alist').innerHTML = '<div class="empty">Aquest partit encara no té l\'acta publicada.</div>'; return; }
   const keep = x => (AF.has('n') && x[3] !== 'r') || (AF.has('r') && x[3] === 'r') || (AF.has('m') && x[3] === 'm') || (AF.has('e') && x[3] === 'e');
   const cls = { m: 'me', e: 'ma', t: 't', r: 'r' };
-  const L = D.a.map((x, i) => [x, i]).filter(([x]) => keep(x));
+  const L = D.a.map((x, i) => [x, i]).filter(([x]) => keep(x) && (!epOn(D) || (x[0] != null && inSeg(D, x[0]))));
   $('#alist').innerHTML = L.length ? L.map(([x, i]) => `<button class="av ${cls[x[3]]} ${x[9] === 'score' ? 'sc' : ''} ${x[0] == null ? 'nv' : ''}" data-i="${i}" title="${x[0] == null ? 'No surt al vídeo' : ''}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span></span><span class="s">${x[6]}–${x[7]}</span></button>`).join('') : '<div class="empty">Cap acció amb aquest filtre.</div>';
   lastAc = -2;
 }
@@ -492,6 +514,11 @@ function tick() {
     renderSb(t);
     if (playing && prev != null && t > prev && t - prev < 1.5 && D.pp) for (const e of D.pp) if (e[0] > prev && e[0] <= t) { renderSb(t); pop(e); }
     prev = t;
+    if (epOn(D) && playing && !(FT && $('#onlyC').checked) && !inSeg(D, t) && Date.now() - (window.__aj || 0) > 1500) {
+      window.__aj = Date.now();
+      const nx = segsOf(D).find(([a]) => a > t);
+      if (nx) P.seekTo(nx[0], true); else P.pauseVideo();
+    }
     if (FT && playing && $('#onlyC').checked) {
       const L = spans(D), inside = L.some(([a, b]) => t >= a - 1 && t <= b);
       if (!inside && Date.now() - (window.__aj || 0) > 1500) {
@@ -542,7 +569,7 @@ function show(d, at) {
   $('#cover').classList.toggle('off', at != null); $('#stage').classList.add('paused');
   cover();
   $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  scaleSb(); renderFlt(); renderTl(); renderList(); if (AV === 'a') renderActa();
+  scaleSb(); renderFlt(); renderEp(); renderTl(); renderList(); if (AV === 'a') renderActa();
   if (P && P.cueVideoById) {
     if (at != null && P.loadVideoById) P.loadVideoById({ videoId: D.yt, startSeconds: Math.max(0, at) }); else P.cueVideoById(D.yt);
     if (P.setPlaybackRate) P.setPlaybackRate(rate);

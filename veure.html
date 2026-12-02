@@ -114,6 +114,32 @@ aside::-webkit-scrollbar{display:none}
 /* línia de temps */
 /* cronologia */
 .ch{display:grid;grid-template-columns:52px 1fr auto;gap:12px;padding:10px 12px;background:var(--navy);color:#fff;border-radius:4px 4px 0 0;font:700 13px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.05em}
+.vt{display:flex;gap:2px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.vt button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:700 14px/1 Barlow,sans-serif;color:var(--ink3);cursor:pointer}
+.vt button.on{color:var(--navy);border-bottom-color:var(--navy)}
+#afl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#afl button{border:1.5px solid var(--navy);background:#fff;color:var(--navy);border-radius:4px;padding:4px 9px;font:700 12.5px/1 Barlow,sans-serif;cursor:pointer}
+#afl button.on{background:var(--navy);color:#fff}
+#alist{display:flex;flex-direction:column;background:#fff}
+.av{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.av:hover{background:#d6f3ee}
+.av .q{color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums;font-size:13.5px}
+.av .w{font-weight:600}.av .l{color:var(--ink2)}
+.av.r .w{color:var(--ink2);font-weight:500}
+.av.me .w,.av.ma .w{color:var(--navy);font-weight:700}
+.av .s{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600}
+.av.sc .s{color:var(--ink);font-weight:700}
+.av.nv{cursor:default;opacity:.45}.av.nv:hover{background:none}
+.av.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+#trk .sg{position:absolute;top:0;bottom:0;background:var(--yel);opacity:.85;border-radius:2px}
+.iv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.iv:hover{background:#d6f3ee}.iv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.iv.nv{opacity:.45;cursor:default}.iv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+#flt button.pi{border-style:dashed}
+#bls{display:none!important}
+#stage:fullscreen #bls{display:flex!important}
+#chron.pop{position:absolute;top:14px;right:14px;z-index:6;width:340px;max-height:62%;overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;padding:8px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}
+#stage.lsOn #chron.pop{display:block}
 #fbox{display:none}
 #fbox.on{display:block;margin-bottom:14px}
 aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)}
@@ -157,6 +183,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
       <div id="bar"><div id="trk"><i id="barf"></i></div></div>
       <button id="spd" class="txt" title="Velocitat">1×</button>
       <button id="bsb" title="Marcador"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zm2 2v6h5V9zm7 0v6h7V9z"/></svg></button>
+      <button id="bls" title="Moments i acta"><svg viewBox="0 0 24 24"><path d="M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z"/></svg></button>
       <button id="fs" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/></svg></button>
     </div>
     <div id="zr" title="Treure el zoom">Treure zoom</div>
@@ -175,8 +202,11 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
  <section id="chron">
   <div id="fbox"><div class="fh">Veure només</div><div id="flt"></div>
   <label id="only" style="display:none"><input type="checkbox" id="onlyC"> Reproduir només aquestes jugades</label></div>
-  <div class="ch"><span>Quart</span><span>Jugada</span><span>Temps</span></div>
+  <div class="vt"><button data-v="m" class="on">Moments</button><button data-v="a">Acta</button></div>
+  <div id="afl" style="display:none"></div>
+  <div class="ch"><span>Quart</span><span id="ch2">Jugada</span><span id="ch3">Temps</span></div>
   <div id="list"></div>
+  <div id="alist" style="display:none"></div>
  </section>
  </div>
 </div>
@@ -271,13 +301,20 @@ function quarters() {
   return out;
 }
 let FT = new URLSearchParams(location.search).get('e') || null; // etiqueta filtrada
-const shown = () => D.m.map((x, i) => [x, i]).filter(([x]) => !FT || x[1] === FT);
+const PISTA = '@pista';
+const shown = () => FT === PISTA ? [] : D.m.map((x, i) => [x, i]).filter(([x]) => !FT || x[1] === FT);
+const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
+const segsOf = d => (d.ei || []).flatMap(x => x[2]);
+// trams que es reprodueixen amb "Reproduir només": jugades de l'etiqueta o trams a pista
+function spans(d) { if (FT === PISTA) return segsOf(d).map(s => [s[0], s[1]]); const p = d.pre ?? 7; return d.m.filter(x => x[1] === FT).map(x => [x[0] - p, x[0] + 6]); }
+const clk = (p, c) => p == null ? '' : `${qName(p)} ${fmt(c)}`;
 function renderTl() {
   const total = D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
   const el = $('#trk'); el.querySelectorAll('.mk,.qm').forEach(x => x.remove()); if (!total) return;
   const pct = t => Math.min(100, Math.max(0, t / total * 100));
   let h = '';
   for (const [t, p] of quarters()) if (p > 1) h += `<span class="qm" style="left:${pct(t)}%"></span>`;
+  if (FT === PISTA) for (const [a, b] of segsOf(D)) h += `<span class="sg" style="left:${pct(a)}%;width:${Math.max(0.3, pct(b) - pct(a))}%"></span>`;
   for (const [[t, tag], i] of shown()) h += `<span class="mk" data-i="${i}" data-l="${esc(disp(tag))}" style="left:${pct(t)}%;--c:${D.tg[tag] || '#475569'}"></span>`;
   el.insertAdjacentHTML('beforeend', h);
 }
@@ -290,10 +327,14 @@ function placeFlt() {
 window.addEventListener('resize', placeFlt);
 function renderFlt() {
   const tags = SEASON ? [...new Set(byDate().flatMap(([, d]) => d.m.map(x => x[1])))] : [...new Set(D.m.map(x => x[1]))];
-  if (FT && !tags.includes(FT)) FT = null;
-  $('#flt').innerHTML = tags.length > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${tagColor(t)}">${esc(disp(t))}</button>`).join('') : '';
+  const hasPista = SEASON ? Object.values(SEASON.partits).some(d => d.ei && d.ei.length) : !!(D.ei && D.ei.length);
+  if (FT && !(tags.includes(FT) || (FT === PISTA && hasPista))) FT = null;
+  const n = tags.length + (hasPista ? 1 : 0);
+  $('#flt').innerHTML = n > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${tagColor(t)}">${esc(disp(t))}</button>`).join('')
+    + (hasPista ? `<button data-t="${PISTA}" class="pi ${FT === PISTA ? 'on' : ''}" title="Només els trossos del partit en què és a pista">${esc(mateName().toUpperCase())} A PISTA</button>` : '') : '';
   $('#only').style.display = FT ? '' : 'none';
-  $('#fbox').classList.toggle('on', tags.length > 1); placeFlt();
+  $('#only').lastChild.textContent = FT === PISTA ? ' Reproduir només quan és a pista' : ' Reproduir només aquestes jugades';
+  $('#fbox').classList.toggle('on', n > 1); placeFlt();
 }
 $('#flt').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -301,10 +342,22 @@ $('#flt').onclick = e => {
   const qs = new URLSearchParams(location.search); FT ? qs.set('e', FT) : qs.delete('e');
   history.replaceState(null, '', '?' + qs.toString() + location.hash);
   renderFlt(); renderTl(); renderList();
+  if (FT && AV === 'a') setView('m');
 };
 const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(t)}</span></button>`;
 function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
+const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
 function renderList() {
+  if (AV === 'm') { $('#ch2').textContent = FT === PISTA ? 'Tram a pista' : 'Jugada'; $('#ch3').textContent = FT === PISTA ? 'Durada' : 'Temps'; document.querySelector('.ch span').textContent = FT === PISTA ? '' : 'Quart'; }
+  if (FT === PISTA) {
+    let h = '';
+    if (SEASON) for (const [k, d] of byDate()) {
+      if (!d.ei || !d.ei.length) continue;
+      h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>` + d.ei.map(x => ivRow(k, x)).join('');
+    } else h = (D.ei || []).map(x => ivRow(null, x)).join('');
+    $('#list').innerHTML = h || '<div class="empty">No hi ha dades de quan és a pista.</div>';
+    return;
+  }
   // amb una etiqueta triada a la web de la temporada: les jugades de tots els partits
   if (SEASON && FT) {
     let h = '';
@@ -319,8 +372,47 @@ function renderList() {
   const L = shown();
   $('#list').innerHTML = L.length ? L.map(([[t, tag], i]) => row(D, null, t, tag, i)).join('') : '<div class="empty">No hi ha jugades marcades.</div>';
 }
+/* Pestanya Acta: tota l'acta, filtrable per equips i per persones (es poden combinar) */
+let AV = 'm', lastAc = -2;
+let AF = new Set(['n', 'r']); try { const s = JSON.parse(localStorage.getItem('veure.af') || 'null'); if (Array.isArray(s)) AF = new Set(s); } catch (e) {}
+function setView(v) {
+  AV = v; document.querySelectorAll('.vt button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#list').style.display = v === 'm' ? '' : 'none'; $('#alist').style.display = v === 'a' ? '' : 'none'; $('#afl').style.display = v === 'a' ? '' : 'none';
+  if (v === 'a') { document.querySelector('.ch span').textContent = 'Quart'; $('#ch2').textContent = 'Acció'; $('#ch3').textContent = 'Marcador'; renderActa(); } else renderList();
+}
+document.querySelector('.vt').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+function renderActa() {
+  const nm = D.nm || { m: 'Jo', e: 'Companya' };
+  const opts = [['n', 'Nosaltres'], ['r', 'Rival'], ['m', nm.m], ['e', nm.e]];
+  $('#afl').innerHTML = opts.map(([k, l]) => `<button data-f="${k}" class="${AF.has(k) ? 'on' : ''}">${esc(l)}</button>`).join('');
+  if (!D.a) { $('#alist').innerHTML = '<div class="empty">Aquest partit encara no té l\'acta publicada.</div>'; return; }
+  const keep = x => (AF.has('n') && x[3] !== 'r') || (AF.has('r') && x[3] === 'r') || (AF.has('m') && x[3] === 'm') || (AF.has('e') && x[3] === 'e');
+  const cls = { m: 'me', e: 'ma', t: 't', r: 'r' };
+  const L = D.a.map((x, i) => [x, i]).filter(([x]) => keep(x));
+  $('#alist').innerHTML = L.length ? L.map(([x, i]) => `<button class="av ${cls[x[3]]} ${x[9] === 'score' ? 'sc' : ''} ${x[0] == null ? 'nv' : ''}" data-i="${i}" title="${x[0] == null ? 'No surt al vídeo' : ''}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span></span><span class="s">${x[6]}–${x[7]}</span></button>`).join('') : '<div class="empty">Cap acció amb aquest filtre.</div>';
+  lastAc = -2;
+}
+$('#afl').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  AF.has(b.dataset.f) ? AF.delete(b.dataset.f) : AF.add(b.dataset.f);
+  try { localStorage.setItem('veure.af', JSON.stringify([...AF])); } catch (er) {}
+  renderActa();
+};
+$('#alist').onclick = e => { const b = e.target.closest('.av'); if (!b || b.classList.contains('nv')) return; seek(D.a[+b.dataset.i][0] - pre()); };
+/* Pantalla completa: la columna de moments i acta passa a ser una finestreta a dalt a la dreta */
+$('#bls').onclick = e => { e.stopPropagation(); $('#stage').classList.toggle('lsOn'); };
+document.addEventListener('fullscreenchange', () => {
+  const ch = $('#chron'), fs = document.fullscreenElement === $('#stage');
+  if (fs) { $('#stage').appendChild(ch); ch.classList.add('pop'); $('#stage').classList.add('lsOn'); }
+  else if (ch.classList.contains('pop')) { ch.classList.remove('pop'); $('#lay').appendChild(ch); placeFlt(); }
+});
 $('#list').onclick = e => {
   const mh = e.target.closest('.mh'); if (mh) { if (mh.dataset.k !== CUR) pick(mh.dataset.k); return; }
+  const iv = e.target.closest('.iv'); if (iv) {
+    if (iv.dataset.s === '') return;
+    if (iv.dataset.k && iv.dataset.k !== CUR) { pick(iv.dataset.k, +iv.dataset.s); renderList(); } else seek(+iv.dataset.s);
+    return;
+  }
   const b = e.target.closest('.mv'); if (!b) return;
   if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, d.m[+b.dataset.i][0] - (d.pre ?? 7)); renderList(); return; }
   seek(D.m[+b.dataset.i][0] - pre());
@@ -401,15 +493,15 @@ function tick() {
     if (playing && prev != null && t > prev && t - prev < 1.5 && D.pp) for (const e of D.pp) if (e[0] > prev && e[0] <= t) { renderSb(t); pop(e); }
     prev = t;
     if (FT && playing && $('#onlyC').checked) {
-      const L = shown().map(([x]) => x[0]), inside = L.some(m => t >= m - pre() - 1 && t <= m + 6);
+      const L = spans(D), inside = L.some(([a, b]) => t >= a - 1 && t <= b);
       if (!inside && Date.now() - (window.__aj || 0) > 1500) {
-        const nx = L.find(m => m - pre() > t);
+        const nx = L.find(([a]) => a > t);
         window.__aj = Date.now();
-        if (nx != null) P.seekTo(Math.max(0, nx - pre()), true);
+        if (nx) P.seekTo(Math.max(0, nx[0]), true);
         else {
           const seq = SEASON ? byDate() : [], i = seq.findIndex(([k]) => k === CUR);
-          const nxt = seq.slice(i + 1).find(([, d]) => d.m.some(x => x[1] === FT));
-          if (nxt) { const d = nxt[1], m0 = d.m.find(x => x[1] === FT)[0]; pick(nxt[0], m0 - (d.pre ?? 7)); renderList(); }
+          const nxt = seq.slice(i + 1).find(([, d]) => spans(d).length);
+          if (nxt) { pick(nxt[0], Math.max(0, spans(nxt[1])[0][0])); renderList(); }
           else P.pauseVideo();
         }
       }
@@ -417,6 +509,8 @@ function tick() {
     // jugada actual
     let cur = -1; D.m.forEach((x, i) => { if (x[0] - (D.pre ?? 7) <= t && t <= x[0] + 6) cur = i; });
     document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', +b.dataset.i === cur && (!b.dataset.k || b.dataset.k === CUR)));
+    if (FT === PISTA) document.querySelectorAll('.iv').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', b.dataset.s !== '' && (!b.dataset.k || b.dataset.k === CUR) && (() => { const x = (D.ei || []).find(z => z[2].length && z[2][0][0] === s); return x && x[2].some(([a, q]) => t >= a && t <= q); })()); });
+    if (AV === 'a' && D.a) { let ci = -1; D.a.forEach((x, i) => { if (x[0] != null && x[0] <= t + 0.5) ci = i; }); if (ci !== lastAc) { lastAc = ci; document.querySelectorAll('.av').forEach(b => b.classList.toggle('cur', +b.dataset.i === ci)); } }
   }
   setTimeout(tick, 150);
 }
@@ -425,7 +519,7 @@ window.onYouTubeIframeAPIReady = () => {
   crop(); tick();
 };
 function cover() {
-  const im = $('#cvi'); im.onload = () => { if (im.naturalWidth < 200 && !/hqdefault/.test(im.src)) im.src = `https://i.ytimg.com/vi/${D.yt}/hqdefault.jpg`; };
+  const im = $('#cvi'); im.style.visibility = ''; im.onerror = () => { im.style.visibility = 'hidden'; }; im.onload = () => { if (im.naturalWidth < 200 && !/hqdefault/.test(im.src)) im.src = `https://i.ytimg.com/vi/${D.yt}/hqdefault.jpg`; };
   im.src = `https://i.ytimg.com/vi/${D.yt}/maxresdefault.jpg`;
   const side = t => t ? (t.lg ? `<img src="${esc(t.lg)}" alt="" onerror="this.remove()">` : '') + `<span>${esc(shortName(t.n))}</span>` : '';
   $('#cvl').innerHTML = D.h ? side(D.h.l) : ''; $('#cvr').innerHTML = D.h ? side(D.h.v) : '';
@@ -448,7 +542,7 @@ function show(d, at) {
   $('#cover').classList.toggle('off', at != null); $('#stage').classList.add('paused');
   cover();
   $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  scaleSb(); renderFlt(); renderTl(); renderList();
+  scaleSb(); renderFlt(); renderTl(); renderList(); if (AV === 'a') renderActa();
   if (P && P.cueVideoById) {
     if (at != null && P.loadVideoById) P.loadVideoById({ videoId: D.yt, startSeconds: Math.max(0, at) }); else P.cueVideoById(D.yt);
     if (P.setPlaybackRate) P.setPlaybackRate(rate);

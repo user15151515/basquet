@@ -1,0 +1,198 @@
+// ==UserScript==
+// @name         Actes per a l'editor de partits
+// @namespace    jana-visor-partits
+// @version      1.2.0
+// @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits (editor-partits.html).
+// @match        https://www.basquetcatala.cat/*
+// @match        file:///*editor-partits.html*
+// @match        file:///*visor-partits.html*
+// @updateURL    https://raw.githubusercontent.com/user15151515/bq-dashboard/main/actes-visor.user.js
+// @downloadURL  https://raw.githubusercontent.com/user15151515/bq-dashboard/main/actes-visor.user.js
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_listValues
+// @grant        GM_addValueChangeListener
+// @grant        unsafeWindow
+// @run-at       document-start
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  const SRC = 'actes-visor';
+
+  /* ================= Visor (fitxer local) ================= */
+  if (location.protocol === 'file:') {
+    const all = () => {
+      const out = {};
+      for (const k of GM_listValues()) if (k.startsWith('acta:')) { const v = GM_getValue(k); if (v) out[v.id] = v; }
+      return out;
+    };
+    const send = actes => window.postMessage({ source: SRC, type: 'actes', actes }, '*');
+    window.addEventListener('message', e => { if (e.data && e.data.source === 'visor' && e.data.type === 'hola') send(all()); });
+    const start = () => send(all());
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    // Quan es desa una acta nova amb el visor obert, s'hi envia de seguida
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener('ultima', () => send(all()));
+    return;
+  }
+
+  /* ================= basquetcatala.cat ================= */
+  // Només llegeix les respostes que la mateixa pàgina rep (no fa cap petició ni toca cap credencial).
+  const W = unsafeWindow;
+  const pageId = () => { const m = location.pathname.match(/\/estadistica\/partit\/([\w-]+)/); return m ? m[1] : null; };
+  const buf = {}; // id -> {header, events, seen:Set}
+
+  function isEventList(a) { return Array.isArray(a) && a.length > 0 && a.some(x => x && typeof x === 'object' && 'eventTypeCode' in x && 'period' in x); }
+  function findEvents(j) {
+    if (!j || typeof j !== 'object') return null;
+    if (isEventList(j)) return j;
+    for (const k of ['playByPlay', 'content', 'data', 'items', 'events']) if (isEventList(j[k])) return j[k];
+    if (j.pbp && isEventList(j.pbp.playByPlay)) return j.pbp.playByPlay;
+    return null;
+  }
+  function findHeader(j) {
+    if (!j || typeof j !== 'object') return null;
+    const h = j.header && j.header.localTeam ? j.header : (j.localTeam && j.visitorTeam ? j : null);
+    return h && h.localTeam && h.localTeam.name ? h : null;
+  }
+  function uuidFrom(url) { const m = String(url).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i); return m ? m[0] : null; }
+
+  // Escuts: es busquen adreces d'imatge dins de qualsevol resposta que parli d'un equip
+  const IMG_RE = /^(https?:)?\/\/[^\s"']+\.(png|jpe?g|svg|webp|gif)(\?[^\s"']*)?$/i;
+  const logoHits = {}; // clau (uuid o nom en majúscules) -> url
+  function scanLogos(o, depth) {
+    if (!o || typeof o !== 'object' || depth > 6) return;
+    if (Array.isArray(o)) { for (const x of o) scanLogos(x, depth + 1); return; }
+    let img = null;
+    for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && (IMG_RE.test(v) || (/logo|escut|shield|crest|badge|image|img/i.test(k) && /^(https?:)?\/\//.test(v)))) { img = v; break; }
+    if (img) for (const k of ['uuid', 'teamUuid', 'clubUuid', 'id', 'name', 'teamName', 'clubName']) if (typeof o[k] === 'string') logoHits[o[k].toUpperCase()] = img;
+    for (const v of Object.values(o)) if (v && typeof v === 'object') scanLogos(v, depth + 1);
+  }
+  function logosFor(h) {
+    if (!h) return null;
+    const out = {};
+    for (const t of [h.localTeam, h.visitorTeam]) {
+      if (!t) continue;
+      const u = logoHits[(t.uuid || '').toUpperCase()] || logoHits[(t.name || '').toUpperCase()] || domLogo(t.name);
+      if (u) out[t.uuid] = u.startsWith('//') ? 'https:' + u : u;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  // A la pàgina: imatge (o fons) a prop del text amb el nom de l'equip
+  function domLogo(name) {
+    if (!name || !document.body) return null;
+    const N = name.trim().toUpperCase();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue.trim().toUpperCase() !== N) continue;
+      let el = n.parentElement;
+      for (let up = 0; up < 4 && el; up++, el = el.parentElement) {
+        const img = el.querySelector('img[src]');
+        if (img && !/sprite|icon/i.test(img.src)) return img.src;
+        for (const d of el.querySelectorAll('[style*="background-image"]')) { const m = d.style.backgroundImage.match(/url\(["']?([^"')]+)/); if (m) return m[1]; }
+      }
+    }
+    return null;
+  }
+  function handle(url, j) {
+    try { scanLogos(j, 0); } catch (_) { /* res */ }
+    const evs = findEvents(j), head = findHeader(j);
+    if (!evs && !head) { const id0 = pageId(); if (id0 && buf[id0]) save(id0, buf[id0]); return; }
+    const id = pageId() || uuidFrom(url);
+    if (!id) return;
+    const b = buf[id] || (buf[id] = Object.assign({ header: null, events: [], seen: new Set() }, load(id)));
+    if (head) b.header = head;
+    if (evs) for (const e of evs) {
+      const key = e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.uuid, e.localScore, e.visitorScore]);
+      if (b.seen.has(key)) continue;
+      b.seen.add(key); b.events.push(e);
+    }
+    save(id, b);
+  }
+  function load(id) {
+    const v = GM_getValue('acta:' + id);
+    if (!v) return {};
+    const seen = new Set(v.events.map(e => e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.uuid, e.localScore, e.visitorScore])));
+    return { header: v.header, events: v.events.slice(), seen };
+  }
+  const gt = e => (e.period <= 4 ? (e.period - 1) * 600 + 600 : 2400 + (e.period - 4) * 300) - ((e.minute || 0) * 60 + (e.second || 0));
+  let saveT;
+  function save(id, b) {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      let events = b.events.slice();
+      // L'acta es desa de la més antiga a la més nova
+      if (events.length > 1 && gt(events[0]) > gt(events[events.length - 1])) events.reverse();
+      const complete = events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1);
+      const old = GM_getValue('acta:' + id);
+      const logos = logosFor(b.header) || (old && old.logos) || null;
+      GM_setValue('acta:' + id, { id, header: b.header, events, complete, logos, savedAt: new Date().toISOString() });
+      GM_setValue('ultima', id + '|' + Date.now());
+      badge(events.length, complete, !!b.header);
+    }, 400);
+  }
+
+  // Hook de fetch i XHR: es llegeix una còpia de la resposta
+  try {
+    const of = W.fetch;
+    if (of && !of.__visorHook) {
+      const nf = function () {
+        const p = of.apply(this, arguments);
+        const url = arguments[0] && arguments[0].url ? arguments[0].url : arguments[0];
+        p.then(r => { if (r && r.ok && /json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(j => handle(url, j)).catch(() => {}); }).catch(() => {});
+        return p;
+      };
+      nf.__visorHook = true; W.fetch = nf;
+    }
+    const XP = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
+    if (XP && !XP.__visorHook) {
+      const oo = XP.open, os = XP.send;
+      XP.open = function (m, url) { this.__visorUrl = url; return oo.apply(this, arguments); };
+      XP.send = function () {
+        this.addEventListener('load', () => {
+          try {
+            let j = this.response;
+            if (this.responseType === '' || this.responseType === 'text') { const t = this.responseText; if (!t || (t[0] !== '{' && t[0] !== '[')) return; j = JSON.parse(t); }
+            if (j && typeof j === 'object') handle(this.__visorUrl, j);
+          } catch (_) { /* no és JSON */ }
+        });
+        return os.apply(this, arguments);
+      };
+      XP.__visorHook = true;
+    }
+  } catch (_) { /* res */ }
+
+  // Si en uns segons no ha arribat la jugada a jugada, s'avisa
+  let lastPath = null;
+  setInterval(() => {
+    const id = pageId();
+    if (!id || location.pathname === lastPath) return;
+    lastPath = location.pathname;
+    setTimeout(() => {
+      if (pageId() !== id) return;
+      const b = buf[id] || load(id);
+      if (b.events && b.events.length && b.header && !(GM_getValue('acta:' + id) || {}).logos) { buf[id] = buf[id] || Object.assign({ seen: new Set() }, b); save(id, buf[id]); }
+      if (!b.events || !b.events.length) badge(0, false, false, true);
+      else badge(b.events.length, b.events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1), !!b.header);
+    }, 4000);
+  }, 1000);
+
+  // Indicador discret a la pàgina del partit
+  function badge(n, complete, hasHeader, empty) {
+    const run = () => {
+      let el = document.getElementById('visor-acta-badge');
+      if (!el) {
+        el = document.createElement('div'); el.id = 'visor-acta-badge';
+        el.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;background:#0b0b0b;color:#fff;padding:7px 11px;border-radius:6px;opacity:.88;max-width:300px';
+        document.body.appendChild(el);
+      }
+      el.textContent = empty ? 'Obre la pestanya Jugada a jugada per desar l\'acta al visor'
+        : complete && hasHeader ? `Acta desada per al visor · ${n} accions`
+        : !complete ? `Acta desada en part (${n} accions). Baixa fins al final de la llista Jugada a jugada per completar-la.`
+        : `Acta desada (${n} accions). Falta la capçalera del partit: recarrega la pàgina.`;
+      el.style.background = complete && hasHeader ? '#0b0b0b' : '#8a3b17';
+    };
+    if (document.body) run(); else document.addEventListener('DOMContentLoaded', run);
+  }
+})();

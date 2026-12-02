@@ -416,6 +416,17 @@ function renderActa() {
   $('#alist').innerHTML = L.length ? L.map(([x, i]) => `<button class="av ${cls[x[3]]} ${x[9] === 'score' ? 'sc' : ''} ${x[0] == null ? 'nv' : ''}" data-i="${i}" title="${x[0] == null ? 'No surt al vídeo' : ''}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span></span><span class="s">${x[6]}–${x[7]}</span></button>`).join('') : '<div class="empty">Cap acció amb aquest filtre.</div>';
   lastAc = -2;
 }
+// Acta oberta: es marca en groc la següent acció que passarà al vídeo i la llista la segueix
+function acNext(t) {
+  const rows = [...document.querySelectorAll('#alist .av:not(.nv)')];
+  const nx = rows.find(b => D.a[+b.dataset.i][0] > t + 0.3);
+  const ni = nx ? +nx.dataset.i : -1;
+  if (ni === lastAc) return; lastAc = ni;
+  rows.forEach(b => b.classList.toggle('cur', b === nx));
+  const box = $('#chron'); if (!nx || box.scrollHeight <= box.clientHeight + 4) return;
+  const br = box.getBoundingClientRect(), r = nx.getBoundingClientRect(), head = 90;
+  if (r.top < br.top + head || r.bottom > br.bottom - 20) box.scrollTo({ top: box.scrollTop + (r.top - br.top) - br.height / 3, behavior: 'smooth' });
+}
 $('#afl').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   AF.has(b.dataset.f) ? AF.delete(b.dataset.f) : AF.add(b.dataset.f);
@@ -553,7 +564,7 @@ function tick() {
     let cur = -1; D.m.forEach((x, i) => { if (x[0] - (D.pre ?? 7) <= t && t <= x[0] + 6) cur = i; });
     document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', +b.dataset.i === cur && (!b.dataset.k || b.dataset.k === CUR)));
     if (FT === PISTA) document.querySelectorAll('.iv').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', b.dataset.s !== '' && (!b.dataset.k || b.dataset.k === CUR) && (() => { const x = (D.ei || []).find(z => z[2].length && z[2][0][0] === s); return x && x[2].some(([a, q]) => t >= a && t <= q); })()); });
-    if (AV === 'a' && D.a) { let ci = -1; D.a.forEach((x, i) => { if (x[0] != null && x[0] <= t + 0.5) ci = i; }); if (ci !== lastAc) { lastAc = ci; document.querySelectorAll('.av').forEach(b => b.classList.toggle('cur', +b.dataset.i === ci)); } }
+    if (AV === 'a' && D.a) acNext(t);
   }
   setTimeout(tick, 150);
 }

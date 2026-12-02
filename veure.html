@@ -130,8 +130,8 @@ aside::-webkit-scrollbar{display:none}
 .av .s{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600}
 .av.sc .s{color:var(--ink);font-weight:700}
 .av.nv{cursor:default;opacity:.45}.av.nv:hover{background:none}
-.av.ng{cursor:default}.av.ng:hover{background:none}
-.ngt{display:inline-block;margin-left:4px;font-size:11px;font-weight:600;color:var(--ink3);border:1px solid var(--line);border-radius:9px;padding:1px 7px;vertical-align:1px}
+.av.ng{cursor:default;opacity:.4}.av.ng:hover{background:none}
+.ngt{margin-left:5px;font-size:12px;font-weight:700;color:#dc2626}
 .av.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
 #trk .sg{position:absolute;top:0;bottom:0;background:var(--yel);opacity:.85;border-radius:2px}
 .iv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
@@ -418,7 +418,7 @@ function renderActa() {
   const rec = x => x[0] != null && inSeg(D, x[0]);
   const ngE = x => epOn(D) && x[3] === 'e' && (x[9] === 'score' || x[9] === 'miss') && !rec(x);
   const L = D.a.map((x, i) => [x, i]).filter(([x]) => keep(x) && (!epOn(D) || rec(x) || ngE(x)));
-  $('#alist').innerHTML = L.length ? L.map(([x, i]) => (ngE(x) ? `<div class="av ma ng" data-i="${i}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span> <span class="ngt">no gravat</span></span><span class="s">${x[6]}–${x[7]}</span></div>`
+  $('#alist').innerHTML = L.length ? L.map(([x, i]) => (ngE(x) ? `<div class="av ma ng" data-i="${i}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span> <span class="ngt" title="No gravat">✕</span></span><span class="s">${x[6]}–${x[7]}</span></div>`
     : `<button class="av ${cls[x[3]]} ${x[9] === 'score' ? 'sc' : ''} ${x[0] == null ? 'nv' : ''}" data-i="${i}" title="${x[0] == null ? 'No surt al vídeo' : ''}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span></span><span class="s">${x[6]}–${x[7]}</span></button>`)).join('') : '<div class="empty">Cap acció amb aquest filtre.</div>';
   lastAc = -2;
 }

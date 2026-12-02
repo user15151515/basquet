@@ -135,14 +135,14 @@ aside::-webkit-scrollbar{display:none}
 .iv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
 .iv:hover{background:#d6f3ee}.iv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
 .iv.nv{opacity:.45;cursor:default}.iv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
-#ep{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:9px 12px;border:1.5px solid var(--line);border-radius:6px;background:#fff;font:600 14px/1.2 Barlow,sans-serif;color:var(--navy);cursor:pointer}
-#ep input{accent-color:var(--navy);width:16px;height:16px}
-#ep.on{border-color:var(--yel);background:#fff6dc}
-#trk.ep{background:rgba(255,255,255,.12)}
-#bls{display:none!important}
-#stage:fullscreen #bls{display:flex!important}
-#chron.pop{position:absolute;top:14px;right:14px;z-index:6;width:340px;max-height:62%;overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;padding:8px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}
-#stage.lsOn #chron.pop{display:block}
+#ep{margin-left:auto;display:flex;align-items:center;gap:7px;font:600 12.5px/1 Barlow,sans-serif;color:var(--ink3);cursor:pointer;user-select:none}
+#ep.on{color:var(--navy)}
+#ep input{appearance:none;-webkit-appearance:none;width:26px;height:15px;border-radius:8px;background:#cfd8e2;position:relative;cursor:pointer;margin:0;transition:background .15s}
+#ep input::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:transform .15s}
+#ep input:checked{background:var(--navy)}
+#ep input:checked::after{transform:translateX(11px)}
+#chron.pop{position:absolute;top:14px;right:14px;z-index:6;width:340px;max-height:62%;overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;padding:8px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:block;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .18s,transform .18s}
+#stage.lsOn #chron.pop{opacity:1;transform:none;pointer-events:auto}
 #fbox{display:none}
 #fbox.on{display:block;margin-bottom:14px}
 aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)}
@@ -186,7 +186,6 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
       <div id="bar"><div id="trk"><i id="barf"></i></div></div>
       <button id="spd" class="txt" title="Velocitat">1×</button>
       <button id="bsb" title="Marcador"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zm2 2v6h5V9zm7 0v6h7V9z"/></svg></button>
-      <button id="bls" title="Moments i acta"><svg viewBox="0 0 24 24"><path d="M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z"/></svg></button>
       <button id="fs" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/></svg></button>
     </div>
     <div id="zr" title="Treure el zoom">Treure zoom</div>
@@ -205,8 +204,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
  <section id="chron">
   <div id="fbox"><div class="fh">Veure només</div><div id="flt"></div>
   <label id="only" style="display:none"><input type="checkbox" id="onlyC"> Reproduir només aquestes jugades</label></div>
-  <label id="ep" style="display:none"><input type="checkbox" id="epC"> <span id="epL">Només quan l'Èlia és a pista</span></label>
-  <div class="vt"><button data-v="m" class="on">Moments</button><button data-v="a">Acta</button></div>
+  <div class="vt"><button data-v="m" class="on">Moments</button><button data-v="a">Acta</button><label id="ep" style="display:none" title="Veure només els trossos del partit en què és a pista"><input type="checkbox" id="epC"><span id="epL">Èlia a pista</span></label></div>
   <div id="afl" style="display:none"></div>
   <div class="ch"><span>Quart</span><span id="ch2">Jugada</span><span id="ch3">Temps</span></div>
   <div id="list"></div>
@@ -315,12 +313,17 @@ const shown = () => D.m.map((x, i) => [x, i]).filter(([x]) => (!FT || x[1] === F
 const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
 // trams que es reprodueixen amb "Reproduir només": jugades de l'etiqueta o trams a pista
 function spans(d) { const p = d.pre ?? 7; return d.m.filter(x => x[1] === FT && vis(d, x[0])).map(x => [x[0] - p, x[0] + 6]); }
+// Amb l'interruptor, el vídeo es comporta com si només tingués els trossos d'ella a pista:
+// temps, barra i salts van sobre aquest vídeo virtual (els trossos enganxats un darrere l'altre)
+const VS = () => epOn(D) ? segsOf(D) : null;
+const vTot = () => { const S = VS(); return S ? S.reduce((a, [p, q]) => a + q - p, 0) : 0; };
+function r2v(t) { const S = VS(); if (!S) return t; let acc = 0; for (const [a, b] of S) { if (t < a) return acc; if (t <= b) return acc + t - a; acc += b - a; } return acc; }
+function v2r(v) { const S = VS(); if (!S) return v; let acc = 0; for (const [a, b] of S) { if (v <= acc + b - a) return a + Math.max(0, v - acc); acc += b - a; } return S.length ? S[S.length - 1][1] : v; }
 function renderEp() {
   const has = segsOf(D).length > 0;
   $('#ep').style.display = has ? '' : 'none'; $('#epC').checked = EP;
   $('#ep').classList.toggle('on', EP && has);
-  $('#epL').textContent = `Només quan ${/^[AEIOUÀÈÉÍÒÓÚ]/i.test(mateName()) ? 'l\'' : 'la '}${mateName()} és a pista`;
-  $('#trk').classList.toggle('ep', epOn(D));
+  $('#epL').textContent = `${mateName()} a pista`;
 }
 $('#epC').onchange = e => {
   EP = e.target.checked;
@@ -331,12 +334,11 @@ $('#epC').onchange = e => {
 };
 const clk = (p, c) => p == null ? '' : `${qName(p)} ${fmt(c)}`;
 function renderTl() {
-  const total = D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
+  const ep = epOn(D), total = ep ? vTot() : D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
   const el = $('#trk'); el.querySelectorAll('.mk,.qm').forEach(x => x.remove()); if (!total) return;
-  const pct = t => Math.min(100, Math.max(0, t / total * 100));
+  const pct = t => Math.min(100, Math.max(0, r2v(t) / total * 100));
   let h = '';
-  for (const [t, p] of quarters()) if (p > 1) h += `<span class="qm" style="left:${pct(t)}%"></span>`;
-  if (epOn(D)) for (const [a, b] of segsOf(D)) h += `<span class="sg" style="left:${pct(a)}%;width:${Math.max(0.3, pct(b) - pct(a))}%"></span>`;
+  for (const [t, p] of quarters()) if (p > 1 && (!ep || inSeg(D, t))) h += `<span class="qm" style="left:${pct(t)}%"></span>`;
   for (const [[t, tag], i] of shown()) h += `<span class="mk" data-i="${i}" data-l="${esc(disp(tag))}" style="left:${pct(t)}%;--c:${D.tg[tag] || '#475569'}"></span>`;
   el.insertAdjacentHTML('beforeend', h);
 }
@@ -366,7 +368,7 @@ $('#flt').onclick = e => {
   renderFlt(); renderTl(); renderList();
   if (FT && AV === 'a') setView('m');
 };
-const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(t)}</span></button>`;
+const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(d === D ? r2v(t) : t)}</span></button>`;
 function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
 const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
 function renderList() {
@@ -422,10 +424,18 @@ $('#afl').onclick = e => {
 };
 $('#alist').onclick = e => { const b = e.target.closest('.av'); if (!b || b.classList.contains('nv')) return; seek(D.a[+b.dataset.i][0] - pre()); };
 /* Pantalla completa: la columna de moments i acta passa a ser una finestreta a dalt a la dreta */
-$('#bls').onclick = e => { e.stopPropagation(); $('#stage').classList.toggle('lsOn'); };
+let lsT = 0;
+$('#stage').addEventListener('mousemove', e => {
+  if (document.fullscreenElement !== $('#stage')) return;
+  const st = $('#stage'), r = st.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const over = e.target.closest && e.target.closest('#chron');
+  const corner = x > r.width - 200 && y < 140;
+  if (over || corner) { clearTimeout(lsT); lsT = 0; st.classList.add('lsOn'); }
+  else if (st.classList.contains('lsOn') && !lsT) lsT = setTimeout(() => { st.classList.remove('lsOn'); lsT = 0; }, 450);
+});
 document.addEventListener('fullscreenchange', () => {
   const ch = $('#chron'), fs = document.fullscreenElement === $('#stage');
-  if (fs) { $('#stage').appendChild(ch); ch.classList.add('pop'); $('#stage').classList.add('lsOn'); }
+  if (fs) { $('#stage').appendChild(ch); ch.classList.add('pop'); $('#stage').classList.remove('lsOn'); }
   else if (ch.classList.contains('pop')) { ch.classList.remove('pop'); $('#lay').appendChild(ch); placeFlt(); }
 });
 $('#list').onclick = e => {
@@ -453,7 +463,11 @@ function crop() {
 const playing = () => P && P.getPlayerState && P.getPlayerState() === 1;
 function toggle() { if (!P || !P.playVideo) return; playing() ? P.pauseVideo() : P.playVideo(); }
 $('#pp').onclick = toggle;
-const jump = d => { if (!P || !P.getCurrentTime) return; const T = dur || D.du || Infinity; P.seekTo(Math.min(Math.max(0, P.getCurrentTime() + d), T - 0.5), true); };
+const jump = d => {
+  if (!P || !P.getCurrentTime) return;
+  if (epOn(D)) { P.seekTo(v2r(Math.min(Math.max(0, r2v(P.getCurrentTime()) + d), vTot() - 0.5)), true); return; }
+  const T = dur || D.du || Infinity; P.seekTo(Math.min(Math.max(0, P.getCurrentTime() + d), T - 0.5), true);
+};
 $('#b10').onclick = () => jump(-10); $('#f10').onclick = () => jump(10);
 const RATES = [0.5, 1, 1.5, 2]; let rate = 1;
 $('#spd').onclick = () => { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; if (P && P.setPlaybackRate) P.setPlaybackRate(rate); $('#spd').textContent = String(rate).replace('.', ',') + '×'; };
@@ -489,7 +503,9 @@ $('#zr').onclick = zReset;
 $('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };
 $('#bar').onclick = e => {
   const mk = e.target.closest('.mk'); if (mk) { seek(D.m[+mk.dataset.i][0] - pre()); return; }
-  const r = $('#trk').getBoundingClientRect(), T = dur || D.du; if (T) seek((e.clientX - r.left) / r.width * T);
+  const r = $('#trk').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  if (epOn(D)) { seek(v2r(f * vTot())); return; }
+  const T = dur || D.du; if (T) seek(f * T);
 };
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
@@ -505,9 +521,9 @@ function tick() {
     const t = P.getCurrentTime(), playing = P.getPlayerState && P.getPlayerState() === 1;
     if (playing && !started) { started = true; }
     if (!dur && P.getDuration && P.getDuration() > 0) { dur = P.getDuration(); renderTl(); }
-    const T = dur || D.du || 0;
-    $('#tm').textContent = fmt(t) + (T ? ' / ' + fmt(T) : '');
-    if (T) $('#barf').style.width = Math.min(100, t / T * 100) + '%';
+    const T = epOn(D) ? vTot() : dur || D.du || 0, tv = r2v(t);
+    $('#tm').textContent = fmt(tv) + (T ? ' / ' + fmt(T) : '');
+    if (T) $('#barf').style.width = Math.min(100, tv / T * 100) + '%';
     $('#stage').classList.toggle('paused', !playing);
     $('#ppi').setAttribute('d', playing ? 'M7 5h4v14H7zm6 0h4v14h-4z' : 'M8 5v14l11-7z');
     if (P.getPlayerState && P.getPlayerState() === 0) $('#cover').classList.remove('off');

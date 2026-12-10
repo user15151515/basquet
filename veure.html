@@ -16,6 +16,8 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,s
 .top .in{max-width:1280px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:10px;font:600 15px/1 Barlow,sans-serif;letter-spacing:.02em}
 .top .in i{width:4px;height:18px;background:var(--yel);border-radius:1px}
 .top .in span{color:#b9cde0;font-weight:500}
+#tsel{display:none;margin-left:auto;background:transparent;color:#fff;border:1px solid #ffffff40;border-radius:5px;padding:5px 8px;font:600 14px Barlow,sans-serif;cursor:pointer}
+#tsel.on{display:block}#tsel option{color:#0b1f3a}
 .wrap{max-width:1280px;margin:0 auto;padding:22px 18px 40px}
 header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:14px}
 h1{margin:0;font:700 30px/1.1 Barlow,sans-serif;color:var(--navy);letter-spacing:.005em}
@@ -170,7 +172,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><i></i>U.E. Claret A<span id="sz"></span></div></div>
+<div class="top"><div class="in"><i></i>U.E. Claret A<span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div>
 <div class="wrap">
  <div class="lay" id="lay">
  <aside id="side" style="display:none"><div id="ml"></div></aside>
@@ -658,8 +660,23 @@ function pick(k, at) {
 $('#ml').onclick = e => { const b = e.target.closest('.mi'); if (b) pick(b.dataset.k); };
 $('#msel').onchange = e => pick(e.target.value);
 
+// Selector de temporada: es busquen les temporades publicades (partits/AABB.json) dels últims anys
+const seasonLab = t => /^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) : t;
+async function seasonPicker(cur) {
+  const y = new Date().getFullYear() % 100 + 1, cands = [];
+  for (let a = y; a > y - 10; a--) cands.push(String(a - 1).padStart(2, '0') + String(a).padStart(2, '0'));
+  const ok = (await Promise.all(cands.map(async t => { try { const r = await fetch(`partits/${t}.json`, { method: 'HEAD', cache: 'no-store' }); return r.ok ? t : null; } catch (e) { return null; } }))).filter(Boolean);
+  if (cur && !ok.includes(cur)) ok.unshift(cur);
+  if (ok.length < 2 && cur) return ok;
+  const el = $('#tsel');
+  el.innerHTML = (cur ? '' : '<option value="">Tria temporada</option>') + ok.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>Temporada ${seasonLab(t)}</option>`).join('');
+  el.classList.add('on');
+  el.onchange = () => { if (el.value) location.href = `${location.pathname}?t=${el.value}`; };
+  return ok;
+}
 (async () => {
   const qs = new URLSearchParams(location.search), t = qs.get('t');
+  if (t) seasonPicker(t);
   try {
     if (t) {
       const r = await fetch(`partits/${encodeURIComponent(t)}.json?v=${Date.now()}`, { cache: 'no-store' });
@@ -675,6 +692,7 @@ $('#msel').onchange = e => pick(e.target.value);
   } catch (e) {
     $('#ti').textContent = t ? 'Encara no hi ha partits publicats' : 'Enllaç no vàlid';
     $('#list').innerHTML = '<div class="empty">No hi ha cap partit per mostrar.</div>'; $('#stage').style.display = 'none';
+    if (t) { const ok = await seasonPicker(t); const alt = ok.filter(x => x !== t); if (alt.length) { $('#ti').textContent = `La temporada ${seasonLab(t)} encara no té partits publicats`; $('#list').innerHTML = `<div class="empty">Tria una altra temporada a dalt a la dreta.</div>`; } }
     return;
   }
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);

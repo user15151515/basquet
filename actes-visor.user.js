@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.3.0
+// @version      1.4.0
 // @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits (editor-partits.html).
 // @match        https://www.basquetcatala.cat/*
 // @match        file:///*editor-partits.html*
@@ -104,17 +104,20 @@
     if (!id) return;
     const b = buf[id] || (buf[id] = Object.assign({ header: null, events: [], seen: new Set() }, load(id)));
     if (head) b.header = head;
-    if (evs) for (const e of evs) {
-      const key = e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.uuid, e.localScore, e.visitorScore]);
+    // La llista sencera (comença amb l'inici del 1r quart) substitueix el que hi hagués: així no es perd cap jugada
+    if (evs && evs.some(e => e.eventTypeCode === 'INIPER' && e.period === 1)) { b.events = evs.slice(); b.seen = new Set(evs.map(evKey)); }
+    else if (evs) for (const e of evs) {
+      const key = evKey(e);
       if (b.seen.has(key)) continue;
       b.seen.add(key); b.events.push(e);
     }
     save(id, b);
   }
+  const evKey = e => e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.eventTypeId, e.eventSubTypeId, e.uuid, e.teamUuid, e.localScore, e.visitorScore]);
   function load(id) {
     const v = GM_getValue('acta:' + id);
     if (!v) return {};
-    const seen = new Set(v.events.map(e => e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.uuid, e.localScore, e.visitorScore])));
+    const seen = new Set(v.events.map(evKey));
     return { header: v.header, events: v.events.slice(), seen };
   }
   const gt = e => (e.period <= 4 ? (e.period - 1) * 600 + 600 : 2400 + (e.period - 4) * 300) - ((e.minute || 0) * 60 + (e.second || 0));
@@ -128,7 +131,7 @@
       const complete = events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1);
       const old = GM_getValue('acta:' + id);
       const logos = logosFor(b.header) || (old && old.logos) || null;
-      GM_setValue('acta:' + id, { id, header: b.header, events, complete, logos, savedAt: new Date().toISOString() });
+      GM_setValue('acta:' + id, { id, v: 2, header: b.header, events, complete, logos, savedAt: new Date().toISOString() });
       GM_setValue('ultima', id + '|' + Date.now());
       badge(events.length, complete, !!b.header);
     }, 400);
@@ -137,17 +140,17 @@
   // Hook de fetch i XHR: es llegeix una còpia de la resposta
   try {
     const of = W.fetch;
-    if (of && !of.__visorHook) {
+    if (of && !of.__actesEditorHook) {
       const nf = function () {
         const p = of.apply(this, arguments);
         const url = arguments[0] && arguments[0].url ? arguments[0].url : arguments[0];
         p.then(r => { if (r && r.ok && /json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(j => handle(url, j)).catch(() => {}); }).catch(() => {});
         return p;
       };
-      nf.__visorHook = true; W.fetch = nf;
+      nf.__actesEditorHook = true; W.fetch = nf;
     }
     const XP = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
-    if (XP && !XP.__visorHook) {
+    if (XP && !XP.__actesEditorHook) {
       const oo = XP.open, os = XP.send;
       XP.open = function (m, url) { this.__visorUrl = url; return oo.apply(this, arguments); };
       XP.send = function () {
@@ -160,7 +163,7 @@
         });
         return os.apply(this, arguments);
       };
-      XP.__visorHook = true;
+      XP.__actesEditorHook = true;
     }
   } catch (_) { /* res */ }
 
@@ -174,14 +177,17 @@
       if (pageId() !== id) return;
       const b = buf[id] || load(id);
       if (b.events && b.events.length && b.header && !(GM_getValue('acta:' + id) || {}).logos) { buf[id] = buf[id] || Object.assign({ seen: new Set() }, b); save(id, buf[id]); }
-      if (!b.events || !b.events.length) badge(0, false, false, true);
+      const sv = GM_getValue('acta:' + id);
+      if (sv && sv.events && sv.events.length) badge(sv.events.length, !!sv.complete, !!sv.header);
+      else if (!b.events || !b.events.length) badge(0, false, false, true);
       else badge(b.events.length, b.events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1), !!b.header);
     }, 4000);
   }, 1000);
 
   /* ---------- Desar moltes actes de cop ---------- */
   const AUTO = location.hash === '#visor-auto';
-  const saved = id => { const v = GM_getValue('acta:' + id); return !!(v && v.complete && v.header); };
+  // v2: desada amb la llista sencera (les de versions anteriors podien haver perdut alguna jugada)
+  const saved = id => { const v = GM_getValue('acta:' + id); return !!(v && v.v >= 2 && v.complete && v.header); };
   // A la pàgina d'un partit: s'obre la pestanya Jugada a jugada i es baixa fins al final sol
   function autoPbp() {
     const id = pageId(); if (!id) return;
@@ -239,9 +245,9 @@
         el.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;background:#0b0b0b;color:#fff;padding:7px 11px;border-radius:6px;opacity:.88;max-width:300px';
         document.body.appendChild(el);
       }
-      el.textContent = empty ? 'Obre la pestanya Jugada a jugada per desar l\'acta al visor'
+      el.textContent = empty ? 'Encara no s\'ha rebut l\'acta: recarrega la pàgina'
         : complete && hasHeader ? `Acta desada per al visor · ${n} accions`
-        : !complete ? `Acta desada en part (${n} accions). Baixa fins al final de la llista Jugada a jugada per completar-la.`
+        : !complete ? `Acta desada en part (${n} accions). Recarrega la pàgina per completar-la.`
         : `Acta desada (${n} accions). Falta la capçalera del partit: recarrega la pàgina.`;
       el.style.background = complete && hasHeader ? '#0b0b0b' : '#8a3b17';
     };

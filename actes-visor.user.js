@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.2.0
+// @version      1.3.0
 // @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits (editor-partits.html).
 // @match        https://www.basquetcatala.cat/*
 // @match        file:///*editor-partits.html*
@@ -13,6 +13,7 @@
 // @grant        GM_listValues
 // @grant        GM_addValueChangeListener
 // @grant        unsafeWindow
+// @grant        GM_openInTab
 // @run-at       document-start
 // ==/UserScript==
 
@@ -177,6 +178,57 @@
       else badge(b.events.length, b.events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1), !!b.header);
     }, 4000);
   }, 1000);
+
+  /* ---------- Desar moltes actes de cop ---------- */
+  const AUTO = location.hash === '#visor-auto';
+  const saved = id => { const v = GM_getValue('acta:' + id); return !!(v && v.complete && v.header); };
+  // A la pàgina d'un partit: s'obre la pestanya Jugada a jugada i es baixa fins al final sol
+  function autoPbp() {
+    const id = pageId(); if (!id) return;
+    let tries = 0;
+    const iv = setInterval(() => {
+      tries++;
+      if (saved(id)) { clearInterval(iv); return; }
+      if (tries > 90) { clearInterval(iv); return; }
+      const tab = [...document.querySelectorAll('a,button,li,[role=tab],span,div')].find(el => el.children.length === 0 && /^\s*jugada a jugada\s*$/i.test(el.textContent || ''));
+      if (tab && !tab.__visorClicked) { tab.__visorClicked = true; tab.click(); }
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      for (const el of document.querySelectorAll('div,ul,section,tbody')) if (el.scrollHeight > el.clientHeight + 40 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+    }, 1000);
+  }
+  if (AUTO) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoPbp); else autoPbp(); }
+  // A qualsevol pàgina amb enllaços a partits (calendari, resultats): botó per desar totes les actes que falten
+  function bulkButton() {
+    if (pageId() || !document.body) return;
+    const ids = [...new Set([...document.querySelectorAll('a[href*="/estadistica/partit/"]')].map(a => (a.href.match(/\/estadistica\/partit\/([\w-]+)/) || [])[1]).filter(Boolean))];
+    let b = document.getElementById('visor-bulk');
+    const todo = ids.filter(id => !saved(id));
+    if (!ids.length) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('button'); b.id = 'visor-bulk';
+      b.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;background:#0b0b0b;color:#fff;padding:8px 12px;border:0;border-radius:6px;opacity:.9;cursor:pointer';
+      document.body.appendChild(b);
+      b.onclick = () => runBulk(ids.filter(id => !saved(id)), b);
+    }
+    if (!b.__busy) b.textContent = todo.length ? `Desar les actes per a l'editor (${todo.length})` : 'Totes les actes desades';
+  }
+  async function runBulk(list, b) {
+    if (!list.length || b.__busy) return;
+    b.__busy = true;
+    let k = 0, ok = 0;
+    for (const id of list) {
+      k++; b.textContent = `Desant acta ${k} de ${list.length}…`;
+      const tab = GM_openInTab(`${location.origin}/estadistica/partit/${id}#visor-auto`, { active: true, insert: true });
+      const t0 = Date.now();
+      while (!saved(id) && Date.now() - t0 < 90000) await new Promise(r => setTimeout(r, 1500));
+      if (saved(id)) ok++;
+      try { tab.close(); } catch (_) {}
+      await new Promise(r => setTimeout(r, 2500));
+    }
+    b.__busy = false;
+    b.textContent = ok === list.length ? `Fet: ${ok} actes desades` : `${ok} de ${list.length} actes desades. Torna-ho a provar per a les que falten.`;
+  }
+  setInterval(bulkButton, 2000);
 
   // Indicador discret a la pàgina del partit
   function badge(n, complete, hasHeader, empty) {

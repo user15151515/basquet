@@ -161,6 +161,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
 .mv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
 .chip{justify-self:start;font:700 12.5px/1 Barlow,sans-serif;color:#fff;background:var(--c);border-radius:4px;padding:5px 9px;letter-spacing:.02em}
 .mv .q{color:var(--navy);font-weight:700}
+.mv .chips{display:flex;flex-wrap:wrap;gap:4px;justify-self:start}
 .mv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
 .empty{color:var(--ink3);padding:30px 0;text-align:center;background:#fff}
 @media (max-width:1100px){.lay.multi{grid-template-columns:minmax(0,1fr) 290px}.lay.multi aside{display:none!important}#msel.on{display:block!important}}
@@ -373,6 +374,20 @@ $('#flt').onclick = e => {
   if (FT && AV === 'a') setView('m');
 };
 const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(d === D ? r2v(t) : t)}</span></button>`;
+// Marques al mateix moment (punts + ★, AST, TAP...) són una sola jugada: una fila amb totes les etiquetes.
+// Les etiquetes que venen de l'acta (punts, tirs lliures, companya) no s'ajunten mai entre elles.
+const primTag = t => /^(PTS|2PTS|3PTS|\dTL)$/.test(normTag(t)) || normTag(t) === normTag(mateName());
+function groupMarks(L) {
+  const G = [];
+  for (const it of [...L].sort((a, b) => a[0][0] - b[0][0])) {
+    const [[t, tag]] = it, p = primTag(tag), g = G[G.length - 1];
+    if (g && Math.abs(t - g.t) <= 4 && !(p && g.p)) { g.its.push(it); if (p) { g.p = true; g.t = t; g.i = it[1]; } }
+    else G.push({ t, p, i: it[1], its: [it] });
+  }
+  for (const g of G) g.its.sort((a, b) => primTag(b[0][1]) - primTag(a[0][1]));
+  return G;
+}
+const grow = (d, k, g) => `<button class="mv" data-i="${g.i}" data-is="${g.its.map(x => x[1]).join(',')}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, g.t)}</span>` : ''}<span class="chips">${g.its.map(([[, tag]]) => `<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span>`).join('')}</span><span class="t">${fmt(d === D ? r2v(g.t) : g.t)}</span></button>`;
 function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
 const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
 function renderList() {
@@ -392,13 +407,13 @@ function renderList() {
     for (const [k, d] of byDate()) {
       const L = d.m.map((x, i) => [x, i]).filter(([x]) => x[1] === FT && vis(d, x[0])); if (!L.length) continue;
       h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>`;
-      h += L.map(([[t, tag], i]) => row(d, k, t, tag, i)).join('');
+      h += groupMarks(L).map(g => grow(d, k, g)).join('');
     }
     $('#list').innerHTML = h || '<div class="empty">No hi ha jugades amb aquesta etiqueta.</div>';
     return;
   }
   const L = shown();
-  $('#list').innerHTML = L.length ? L.map(([[t, tag], i]) => row(D, null, t, tag, i)).join('') : '<div class="empty">No hi ha jugades marcades.</div>';
+  $('#list').innerHTML = L.length ? groupMarks(L).map(g => grow(D, null, g)).join('') : '<div class="empty">No hi ha jugades marcades.</div>';
 }
 /* Pestanya Acta: tota l'acta, filtrable per equips i per persones (es poden combinar) */
 let AV = 'm', lastAc = -2;
@@ -574,7 +589,7 @@ function tick() {
     }
     // jugada actual
     let cur = -1; D.m.forEach((x, i) => { if (x[0] - (D.pre ?? 7) <= t && t <= x[0] + 6) cur = i; });
-    document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', +b.dataset.i === cur && (!b.dataset.k || b.dataset.k === CUR)));
+    document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', (b.dataset.is || b.dataset.i).split(',').includes(String(cur)) && (!b.dataset.k || b.dataset.k === CUR)));
     if (FT === PISTA) document.querySelectorAll('.iv').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', b.dataset.s !== '' && (!b.dataset.k || b.dataset.k === CUR) && (() => { const x = (D.ei || []).find(z => z[2].length && z[2][0][0] === s); return x && x[2].some(([a, q]) => t >= a && t <= q); })()); });
     if (AV === 'a' && D.a) acNext(t);
   }

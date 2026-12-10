@@ -172,7 +172,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><i></i><span id="eq" style="color:inherit;font-weight:inherit">Sènior Femení</span><span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div>
+<div class="top"><div class="in"><i></i><span id="eq" style="color:inherit;font-weight:inherit">Sènior A Femení</span><span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div>
 <div class="wrap">
  <div class="lay" id="lay">
  <aside id="side" style="display:none"><div id="ml"></div></aside>
@@ -685,7 +685,7 @@ async function seasonPicker(cur) {
       SEASON = await r.json(); Object.values(SEASON.partits || {}).forEach(normData);
       const keys = Object.keys(SEASON.partits || {}); if (!keys.length) throw new Error('buit');
       $('#lay').classList.add('multi'); $('#side').style.display = ''; $('#msel').classList.add('on');
-      $('#eq').textContent = TEAM_OF[t] || 'Sènior Femení';
+      $('#eq').textContent = TEAM_OF[t] || 'Sènior A Femení';
       const first = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''))[0][0];
       const k = SEASON.partits[qs.get('p')] ? qs.get('p') : first;
       CUR = k; renderSide(k); show(SEASON.partits[k]);

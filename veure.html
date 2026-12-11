@@ -172,6 +172,8 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
 .mv:nth-child(even){background:var(--teal)}
 .mv:hover{background:#d6f3ee}
 .mv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+.mv.sel{box-shadow:inset 0 0 0 2px #d4a017;border-radius:3px}
+.mv.sel.cur{box-shadow:inset 0 0 0 2px #d4a017,inset 6px 0 0 var(--yel)}
 .chip{justify-self:start;font:700 12.5px/1 Barlow,sans-serif;color:#fff;background:var(--c);border-radius:4px;padding:5px 9px;letter-spacing:.02em}
 .mv .q{color:var(--navy);font-weight:700}
 .mv .chips{display:flex;flex-wrap:wrap;gap:4px;justify-self:start}
@@ -386,7 +388,7 @@ function renderTl2(total, pct) {
 }
 { let w0 = 0, rf = 0; new ResizeObserver(() => { const w = $('#tl').clientWidth; if (w === w0) return; w0 = w; cancelAnimationFrame(rf); rf = requestAnimationFrame(() => { if (D) renderTl(); }); }).observe($('#tl')); }
 $('#tl').onclick = e => {
-  const lb = e.target.closest('.lb'); if (lb) { seek(from(D, D.m[+lb.dataset.i][0])); return; }
+  const lb = e.target.closest('.lb'); if (lb) { markSel(null, +lb.dataset.i); seek(from(D, D.m[+lb.dataset.i][0])); return; }
   const tr = e.target.closest('.tr'); if (!tr) return;
   const r = tr.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
   if (epOn(D)) { seek(v2r(f * vTot())); return; }
@@ -432,7 +434,11 @@ function groupMarks(L) {
   for (const g of G) g.its.sort((a, b) => primTag(b[0][1]) - primTag(a[0][1]));
   return G;
 }
-const grow = (d, k, g) => `<button class="mv" data-i="${g.i}" data-is="${g.its.map(x => x[1]).join(',')}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, g.t)}</span>` : ''}<span class="chips">${g.its.map(([[, tag]]) => `<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span>`).join('')}</span><span class="t">${fmt(d === D ? r2v(g.t) : g.t)}</span></button>`;
+// Última jugada triada: vora daurada fins que en tries una altra
+let SEL = null;
+const isSel = (k, is) => !!SEL && SEL.k === (k || CUR) && is.includes(SEL.i);
+function markSel(k, i) { SEL = { k: k || CUR, i }; document.querySelectorAll('.mv').forEach(b => b.classList.toggle('sel', isSel(b.dataset.k, (b.dataset.is || b.dataset.i).split(',').map(Number)))); }
+const grow = (d, k, g) => `<button class="mv${isSel(k, g.its.map(x => x[1])) ? ' sel' : ''}" data-i="${g.i}" data-is="${g.its.map(x => x[1]).join(',')}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, g.t)}</span>` : ''}<span class="chips">${g.its.map(([[, tag]]) => `<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span>`).join('')}</span><span class="t">${fmt(d === D ? r2v(g.t) : g.t)}</span></button>`;
 function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
 const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
 function renderList() {
@@ -525,6 +531,7 @@ $('#list').onclick = e => {
     return;
   }
   const b = e.target.closest('.mv'); if (!b) return;
+  markSel(b.dataset.k, +b.dataset.i);
   if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, from(d, d.m[+b.dataset.i][0])); renderList(); return; }
   seek(from(D, D.m[+b.dataset.i][0]));
   const r = $('#stage').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'center' });

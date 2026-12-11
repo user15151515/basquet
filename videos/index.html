@@ -9,14 +9,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
 <style>
+.bqbar{background:#0b4a7b;color:#fff;font:600 15px/1 Barlow,system-ui,"Segoe UI",sans-serif;letter-spacing:.02em}
+.bqbar .in{padding:0 20px;height:44px;display:flex;align-items:center;gap:24px}
+.bqbar a{color:#fff;text-decoration:none}
+.bqbar .bqbr{display:flex;align-items:center;gap:10px}
+.bqbar .bqbr i{width:4px;height:18px;background:#ffc233;border-radius:1px}
+.bqbar nav{display:flex;gap:20px;align-self:stretch}
+.bqbar nav a{display:flex;align-items:center;color:#b9cde0;font-weight:500;border-bottom:2px solid transparent;border-top:2px solid transparent}
+.bqbar nav a:hover{color:#fff}
+.bqbar nav a.on{color:#fff;border-bottom-color:#ffc233}
+.bqbar .x{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.bqbar .x span{color:#b9cde0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.bqbar .in{gap:16px;padding:0 14px}.bqbar nav{gap:14px}.bqbar .x span{display:none}}
 :root{--navy:#0b4a7b;--navy2:#083a61;--yel:#ffc233;--teal:#e8f8f5;--bg:#f5f7fa;--line:#dde4ec;--ink:#0b2f4d;--ink2:#4b6178;--ink3:#8697a8;--acc:#ffc233}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,"Segoe UI",sans-serif}
-.top{background:var(--navy);color:#fff}
-.top .in{max-width:1280px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:10px;font:600 15px/1 Barlow,sans-serif;letter-spacing:.02em}
-.top .in i{width:4px;height:18px;background:var(--yel);border-radius:1px}
-.top .in span{color:#b9cde0;font-weight:500}
-#tsel{display:none;margin-left:auto;background:transparent;color:#fff;border:1px solid #ffffff40;border-radius:5px;padding:5px 8px;font:600 14px Barlow,sans-serif;cursor:pointer}
+#tsel{display:none;background:transparent;color:#fff;border:1px solid #ffffff40;border-radius:5px;padding:5px 8px;font:600 14px Barlow,sans-serif;cursor:pointer}
 #tsel.on{display:block}#tsel option{color:#0b1f3a}
 .wrap{max-width:1280px;margin:0 auto;padding:22px 18px 40px}
 header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:14px}
@@ -105,7 +113,7 @@ h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
 /* temporada */
 .lay{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:26px}
 .lay.multi{grid-template-columns:225px minmax(0,1fr) 290px}
-.wrap{max-width:1500px}.top .in{max-width:1500px}
+.wrap{max-width:1500px}
 #chron{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none;padding-top:4px}
 #chron::-webkit-scrollbar{display:none}
 #chron .ch{position:sticky;top:0;z-index:1}
@@ -185,7 +193,7 @@ aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><i></i><span id="eq" style="color:inherit;font-weight:inherit">Sènior A Femení</span><span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div>
+<div class="bqbar"><div class="in"><a class="bqbr" href="../"><i></i>Bàsquet</a><nav><a href="../videos/" class="on">Vídeos</a><a href="../lliga/">Lliga</a></nav><div class="x"><span id="eq">Sènior A Femení</span><span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div></div>
 <div class="wrap">
  <div class="lay" id="lay">
  <aside id="side" style="display:none"><div id="ml"></div></aside>
@@ -726,7 +734,10 @@ async function seasonPicker(cur) {
   return ok;
 }
 (async () => {
-  const qs = new URLSearchParams(location.search), t = qs.get('t');
+  const qs = new URLSearchParams(location.search);
+  // Sense enllaç de partit (#...) ni temporada: la temporada actual (a partir d'agost, la que comença)
+  const auto = !qs.get('t') && !location.hash.slice(1);
+  const t = qs.get('t') || (auto ? (() => { const d = new Date(), y = d.getFullYear() % 100 - (d.getMonth() < 7 ? 1 : 0), p = n => String(n).padStart(2, '0'); return p(y) + p(y + 1); })() : null);
   if (t) seasonPicker(t);
   try {
     if (t) {
@@ -743,6 +754,7 @@ async function seasonPicker(cur) {
   } catch (e) {
     $('#ti').textContent = t ? 'Encara no hi ha partits publicats' : 'Enllaç no vàlid';
     $('#list').innerHTML = '<div class="empty">No hi ha cap partit per mostrar.</div>'; $('#stage').style.display = 'none';
+    if (auto) { const ok = await seasonPicker(null); if (ok.length) { location.replace(`${location.pathname}?t=${ok[0]}`); return; } }
     if (t) { const ok = await seasonPicker(t); const alt = ok.filter(x => x !== t); if (alt.length) { $('#ti').textContent = `La temporada ${seasonLab(t)} encara no té partits publicats`; $('#list').innerHTML = `<div class="empty">Tria una altra temporada a dalt a la dreta.</div>`; } }
     return;
   }

@@ -7,8 +7,21 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
 <script>try{const d=document.documentElement,t=localStorage.getItem("fq_th"),m=localStorage.getItem("fq_md");if(t)d.dataset.th=t;if(m)d.dataset.md=m;if(t==="fcbq")document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">')}catch(e){}</script>
 <style>
+.bqbar{background:#0b4a7b;color:#fff;font:600 15px/1 Barlow,system-ui,"Segoe UI",sans-serif;letter-spacing:.02em}
+.bqbar .in{padding:0 20px;height:44px;display:flex;align-items:center;gap:24px}
+.bqbar a{color:#fff;text-decoration:none}
+.bqbar .bqbr{display:flex;align-items:center;gap:10px}
+.bqbar .bqbr i{width:4px;height:18px;background:#ffc233;border-radius:1px}
+.bqbar nav{display:flex;gap:20px;align-self:stretch}
+.bqbar nav a{display:flex;align-items:center;color:#b9cde0;font-weight:500;border-bottom:2px solid transparent;border-top:2px solid transparent}
+.bqbar nav a:hover{color:#fff}
+.bqbar nav a.on{color:#fff;border-bottom-color:#ffc233}
+.bqbar .x{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.bqbar .x span{color:#b9cde0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.bqbar .in{gap:16px;padding:0 14px}.bqbar nav{gap:14px}.bqbar .x span{display:none}}
 :root{--t1:#1f1e1d;--t2:#6b6a66;--t3:#a3a29c;--bg:#faf9f5;--s1:#f0eee8;--s2:#ffffff;--bd:rgba(0,0,0,.1);--bd2:rgba(0,0,0,.18);--acbg:#e8effc;--ac:#1f5fcf;--acbd:#8eaef0;--onac:#ffffff;--or:#ef7a1f;--ok:#23863a;--ko:#cf3a3a;--wbg:#faeeda;--wt:#854f0b;--wbd:#ef9f27}
 @media (prefers-color-scheme:dark){:root:not([data-md=light]){--t1:#f0eee8;--t2:#a3a29c;--t3:#6b6a66;--bg:#1f1e1d;--s1:#2a2927;--s2:#302f2c;--bd:rgba(255,255,255,.1);--bd2:rgba(255,255,255,.2);--acbg:#1c3360;--ac:#93b8ff;--acbd:#4a7ad6;--onac:#0f1d38;--or:#ff9a45;--ok:#74cf8b;--ko:#ff8f8f;--wbg:#633806;--wt:#fac775;--wbd:#ba7517}}
 :root[data-md=dark]{--t1:#f0eee8;--t2:#a3a29c;--t3:#6b6a66;--bg:#1f1e1d;--s1:#2a2927;--s2:#302f2c;--bd:rgba(255,255,255,.1);--bd2:rgba(255,255,255,.2);--acbg:#1c3360;--ac:#93b8ff;--acbd:#4a7ad6;--onac:#0f1d38;--or:#ff9a45;--ok:#74cf8b;--ko:#ff8f8f;--wbg:#633806;--wt:#fac775;--wbd:#ba7517}
@@ -192,6 +205,7 @@ textarea{width:100%;font:12px ui-monospace,Menlo,monospace;color:var(--t1);backg
 </style>
 </head>
 <body>
+<div class="bqbar"><div class="in"><a class="bqbr" href="../"><i></i>Bàsquet</a><nav><a href="../videos/">Vídeos</a><a href="../lliga/" class="on">Lliga</a></nav></div></div>
 <div class="w">
 <div id="main">
 <div class="hd" style="display:flex;align-items:center;gap:8px;margin-bottom:14px">

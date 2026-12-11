@@ -13,9 +13,18 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,"Segoe UI",sans-serif}
 a{color:inherit;text-decoration:none}
-.top{background:var(--navy);color:#fff}
-.top .in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:10px;font:600 15px/1 Barlow,sans-serif;letter-spacing:.02em}
-.top .in i{width:4px;height:18px;background:var(--yel);border-radius:1px}
+.bqbar{background:#0b4a7b;color:#fff;font:600 15px/1 Barlow,system-ui,"Segoe UI",sans-serif;letter-spacing:.02em}
+.bqbar .in{padding:0 20px;height:44px;display:flex;align-items:center;gap:24px}
+.bqbar a{color:#fff;text-decoration:none}
+.bqbar .bqbr{display:flex;align-items:center;gap:10px}
+.bqbar .bqbr i{width:4px;height:18px;background:#ffc233;border-radius:1px}
+.bqbar nav{display:flex;gap:20px;align-self:stretch}
+.bqbar nav a{display:flex;align-items:center;color:#b9cde0;font-weight:500;border-bottom:2px solid transparent;border-top:2px solid transparent}
+.bqbar nav a:hover{color:#fff}
+.bqbar nav a.on{color:#fff;border-bottom-color:#ffc233}
+.bqbar .x{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.bqbar .x span{color:#b9cde0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.bqbar .in{gap:16px;padding:0 14px}.bqbar nav{gap:14px}.bqbar .x span{display:none}}
 .wrap{max-width:1080px;margin:0 auto;padding:34px 20px 48px}
 /* aplicacions */
 .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
@@ -61,7 +70,7 @@ footer a{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><i></i>Bàsquet</div></div>
+<div class="bqbar"><div class="in"><a class="bqbr" href="./"><i></i>Bàsquet</a><nav><a href="videos/">Vídeos</a><a href="lliga/">Lliga</a></nav></div></div>
 <div class="wrap">
   <div class="apps">
     <a class="app" href="visor-partits:obre?p=editor-partits.html" title="Obre l'editor de l'ordinador">

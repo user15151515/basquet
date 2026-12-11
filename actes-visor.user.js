@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.4.0
+// @version      1.4.1
 // @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits (editor-partits.html).
 // @match        https://www.basquetcatala.cat/*
 // @match        file:///*editor-partits.html*
 // @match        file:///*visor-partits.html*
-// @updateURL    https://raw.githubusercontent.com/user15151515/bq-dashboard/main/actes-visor.user.js
-// @downloadURL  https://raw.githubusercontent.com/user15151515/bq-dashboard/main/actes-visor.user.js
+// @updateURL    https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js
+// @downloadURL  https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_listValues

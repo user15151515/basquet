@@ -1,10 +1,269 @@
-<!doctype html>
-<html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Editor de partits</title>
-<style>body{font:16px/1.55 system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;color:#222}a{color:#c62828}</style></head>
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bàsquet</title>
+<meta name="description" content="Editor de partits: eina personal per muntar els vídeos dels partits de bàsquet, pujar-los al propi canal de YouTube i veure'ls amb les jugades marcades.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a7b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffc233' stroke-width='2'/%3E%3Cpath d='M7 16h18M16 7v18' stroke='%23ffc233' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{--navy:#0b4a7b;--navy2:#083a61;--yel:#ffc233;--teal:#72efdd;--red:#ff0021;--bg:#f5f7fa;--line:#dde4ec;--ink:#0b2f4d;--ink2:#4b6178;--ink3:#8697a8}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}
+.top{background:var(--navy);color:#fff}
+.top .in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:10px;font:600 15px/1 Barlow,sans-serif;letter-spacing:.02em}
+.top .in i{width:4px;height:18px;background:var(--yel);border-radius:1px}
+.wrap{max-width:1080px;margin:0 auto;padding:34px 20px 48px}
+/* aplicacions */
+.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.app{display:flex;align-items:center;gap:16px;padding:20px 20px;background:#fff;border:1px solid var(--line);border-radius:8px;transition:box-shadow .15s,transform .15s,border-color .15s}
+.app:hover{border-color:#c5d3e0;box-shadow:0 4px 16px rgba(11,74,123,.10);transform:translateY(-1px)}
+.app .ic{flex:none;width:46px;height:46px;border-radius:11px;background:var(--navy);display:flex;align-items:center;justify-content:center}
+.app .ic svg{width:24px;height:24px;stroke:var(--yel);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.app b{display:block;font:700 19px/1.1 Barlow,sans-serif;color:var(--navy)}
+.app span{display:block;color:var(--ink3);font-size:13.5px;margin-top:3px}
+/* seguint */
+h2{margin:40px 0 12px;font:700 13px/1 Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;transition:box-shadow .15s}
+.card:hover{box-shadow:0 4px 16px rgba(11,74,123,.10)}
+.ct{background:var(--navy);color:var(--teal);font:700 12.5px/1 Barlow,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap}
+.ct .nm{overflow:hidden;text-overflow:ellipsis}
+.nav{display:flex;align-items:center;gap:6px}
+.nav b{cursor:pointer;opacity:.3;font-size:16px;line-height:1;padding:0 3px;user-select:none;transition:opacity .15s}
+.card:hover .nav b{opacity:.65}.nav b:hover{opacity:1!important}
+.nav b.x{visibility:hidden}
+.nav i{font-style:normal}.nav i.off{color:#fff;opacity:.6}
+.cb{display:grid;grid-template-columns:40px 1fr auto 1fr 40px;align-items:center;gap:10px;padding:16px 14px}
+.lg{width:40px;height:40px;border-radius:50%;object-fit:contain;background:#fff}
+.lg.e{visibility:hidden}
+.tm{font:600 15px/1.2 Barlow,sans-serif;color:var(--navy);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tm.r{text-align:right}.tm.me{font-weight:800}
+.md{text-align:center;min-width:120px}
+.sc{font:700 32px/1 Barlow,sans-serif;color:#333;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sc .w{color:var(--navy)}.sc .l{color:#9aa5ad}
+.tt{font:700 17px/1.1 Barlow,sans-serif;color:var(--navy);white-space:nowrap}
+.sb{font-size:12.5px;color:var(--ink3);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
+.lv{display:inline-flex;align-items:center;gap:6px;font:700 12.5px/1 Barlow,sans-serif;color:var(--red);margin-top:5px}
+.lv i{width:9px;height:9px;border-radius:50%;background:var(--red);animation:p 1.4s infinite}
+.lv .ck{color:#555;padding-left:7px;border-left:1px solid #ddd;font-variant-numeric:tabular-nums}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(255,0,33,.6)}70%{box-shadow:0 0 0 7px rgba(255,0,33,0)}100%{box-shadow:0 0 0 0 rgba(255,0,33,0)}}
+.ld{height:3px;max-width:240px;background:linear-gradient(90deg,transparent,var(--teal),transparent);background-size:200% 100%;animation:l 1s linear infinite;border-radius:2px}
+@keyframes l{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.msg{color:var(--ink3);font-size:14px}.msg a{color:var(--navy);text-decoration:underline;text-underline-offset:2px}
+footer{max-width:1080px;margin:0 auto;padding:0 20px 28px;color:var(--ink3);font-size:12.5px}
+footer a{text-decoration:underline;text-underline-offset:2px}
+@media (max-width:760px){.apps{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.wrap{padding-top:22px}}
+@media (max-width:480px){.cb{grid-template-columns:28px 1fr auto 1fr 28px;gap:6px;padding:14px 10px}.lg{width:28px;height:28px}.tm{font-size:13px;-webkit-line-clamp:3}.md{min-width:0}.sc{font-size:24px}.tt{font-size:14px}.sb{max-width:96px}.lv{font-size:11px}}
+</style>
+</head>
 <body>
-<h1>Editor de partits</h1>
-<p>Eina personal per muntar els vídeos dels partits de bàsquet d'un equip, pujar-los com a «No llistat» al propi canal de YouTube i mostrar-los amb les jugades marcades al <a href="videos/">Visualitzador</a>.</p>
-<p>L'eina només fa servir el permís de YouTube per pujar vídeos al canal de qui la utilitza. No llegeix ni modifica cap altra dada del compte.</p>
-<p><a href="videos/">Vídeos</a> · <a href="lliga/">Lliga</a> · <a href="privacitat.html">Política de privacitat</a></p>
-</body></html>
+<div class="top"><div class="in"><i></i>Bàsquet</div></div>
+<div class="wrap">
+  <div class="apps">
+    <a class="app" href="visor-partits:obre?p=editor-partits.html" title="Obre l'editor de l'ordinador">
+      <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v4M12 5v4M17 5v4"/></svg></div>
+      <div><b>Editor</b><span>Muntar i marcar partits</span></div>
+    </a>
+    <a class="app" href="videos/">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+      <div><b>Vídeos</b><span>Partits amb les jugades</span></div>
+    </a>
+    <a class="app" href="lliga/">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M6 7h12M6 12h12M6 17h12"/></svg></div>
+      <div><b>Lliga</b><span>Classificació i rivals</span></div>
+    </a>
+  </div>
+
+  <h2 id="sh" hidden>Seguint</h2>
+  <div id="seg"></div>
+</div>
+<footer>Editor de partits és una eina personal: només fa servir el permís de YouTube per pujar vídeos al propi canal. · <a href="privacitat.html">Privacitat</a></footer>
+
+<script>
+'use strict';
+/* ===== Seguint: el mateix que l'script FCBQ · Seguint a la pàgina del club =====
+   Les dades venen de la Federació (ESB i directe). Si l'script FCBQ · Seguint (1.4+) és instal·lat,
+   fa de pont (evita el CORS) i passa els equips seguits; si no, es prova directament amb els últims equips coneguts. */
+const ESB_FALLBACK = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
+const LIVE_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/results';
+const CLOCK_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/match-id/';
+const FCBQ = 'https://www.basquetcatala.cat';
+const SCRIPT_URL = 'https://raw.githubusercontent.com/user15151515/basquet/main/fcbq-seguint.user.js';
+const $ = id => document.getElementById(id);
+const ls = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* ---- pont amb l'script ---- */
+let bridge = null;                         // { teams, esb }
+const waiting = new Map(); let rid = 0;
+document.addEventListener('fcbq-pong', e => {
+  try { bridge = JSON.parse(e.detail); } catch (x) { return; }
+  lsSet('seg.teams', bridge.teams || []); lsSet('seg.esb', bridge.esb || ESB_FALLBACK);
+  if (bridgeWait) { bridgeWait(); bridgeWait = null; }
+});
+document.addEventListener('fcbq-res', e => {
+  let r; try { r = JSON.parse(e.detail); } catch (x) { return; }
+  const w = waiting.get(r.id); if (!w) return; waiting.delete(r.id);
+  r.ok ? w.res(r.t) : w.rej(new Error('fcbq'));
+});
+let bridgeWait = null;
+const bridgeReady = new Promise(res => { bridgeWait = res; setTimeout(res, 1500); });
+document.dispatchEvent(new CustomEvent('fcbq-ping'));
+
+function get(url) {
+  if (bridge) return new Promise((res, rej) => {
+    const id = ++rid; waiting.set(id, { res, rej });
+    document.dispatchEvent(new CustomEvent('fcbq-req', { detail: JSON.stringify({ id, url }) }));
+    setTimeout(() => { if (waiting.delete(id)) rej(new Error('timeout')); }, 20000);
+  });
+  return fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(r.status));
+}
+const decodeESB = t => {
+  t = t.trim();
+  if (t.startsWith('{') || t.startsWith('[')) return JSON.parse(t);
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/^"|"$/g, '')), c => c.charCodeAt(0))));
+};
+const esbBase = () => (bridge && bridge.esb) || ls('seg.esb', ESB_FALLBACK);
+const myTeams = () => (bridge && bridge.teams) || ls('seg.teams', []);
+
+/* ---- utils ---- */
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v != null && v !== false) e.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => c != null && c !== false && e.append(c.nodeType ? c : String(c)));
+  return e;
+};
+const parseESBDate = s => { const [d, t = '00:00'] = s.split(' '); const [y, m, dd] = d.split('-'); const [h, mi] = t.split(':'); return new Date(+y, m - 1, +dd, +h, +mi).getTime(); };
+const DIES = ['Dg', 'Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds'];
+const hm = t => new Date(t).toTimeString().slice(0, 5);
+const dayLbl = t => { const d = new Date(t); return `${DIES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
+const fmtDate = t => {
+  const a = new Date(); a.setHours(0, 0, 0, 0);
+  const b = new Date(t); b.setHours(0, 0, 0, 0);
+  const diff = Math.round((b - a) / 864e5);
+  return diff === 0 ? 'Avui ' + hm(t) : diff === 1 ? 'Demà ' + hm(t) : `${dayLbl(t)} · ${hm(t)}`;
+};
+const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+const titleCase = s => (s || '').toLowerCase().replace(/(^|[\s.\-(/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const slim = m => ({
+  d: parseESBDate(m.matchDay), ad: m.adGameId, uuid: m.matchCallUuid, st: m.state,
+  ln: m.nameLocalTeam, vn: m.nameVisitorTeam, li: m.idLocalTeam, vi: m.idVisitorTeam,
+  ls: m.localScore, vs: m.visitorScore, ll: m.localClubLogo, vl: m.visitorClubLogo,
+  g: m.idGroup, j: m.numMatchDay, f: m.nameField, cat: m.nameCategory
+});
+
+/* ---- dades ---- */
+let state = ls('seg.cache', null) || { teams: {}, live: {}, clock: {} };
+let failed = false, busy = false, timer = null;
+const offs = {};
+
+async function refresh() {
+  if (busy) return; busy = true;
+  await bridgeReady;
+  const ts = myTeams();
+  try {
+    if (!ts.length) { failed = !bridge; return; }
+    if (!Object.keys(state.teams).length) { $('sh').hidden = false; $('seg').replaceChildren(el('div', { class: 'ld' })); }
+    let ok = 0;
+    const [live, tData] = await Promise.all([
+      get(LIVE_URL).then(JSON.parse).catch(() => state.live || {}),
+      Promise.all(ts.map(t => get(`${esbBase()}/Match/getByTeamAllSeason/${t.id}`).then(decodeESB)
+        .then(j => { ok++; return (j.messageData || []).filter(m => m.matchDay).map(slim); })
+        .catch(() => state.teams[t.id] || [])))
+    ]);
+    failed = !ok;
+    const next = { live, teams: {}, clock: {} };
+    ts.forEach((t, i) => next.teams[t.id] = tData[i]);
+    const liveIds = Object.values(next.teams).flat().filter(m => m.ad && live[m.ad] && m.st !== '1').map(m => m.ad);
+    await Promise.all(liveIds.map(id => get(CLOCK_URL + id).then(JSON.parse).then(j => {
+      if (j && j.matchTime) next.clock[id] = { p: j.period || (j.score && j.score.period), m: j.matchTime.minute, s: j.matchTime.second };
+    }).catch(() => {})));
+    state = next;
+    if (ok) lsSet('seg.cache', state);
+  } finally { busy = false; draw(); }
+  clearTimeout(timer); timer = null;
+  const now = Date.now();
+  const soon = Object.values(state.teams).flat().some(m => m.st !== '1' && m.d - now < 3 * 3600e3 && now - m.d < 4 * 3600e3);
+  if (soon) timer = setTimeout(() => document.hidden ? (timer = null) : refresh(), Object.keys(state.clock).length ? 30000 : 60000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) refresh(); });
+
+function teamWeek(list, id) {
+  const weeks = [...new Set(list.map(m => monday(m.d)))].sort((a, b) => a - b);
+  if (!weeks.length) return null;
+  let cur = weeks.findIndex(w => w >= monday(Date.now()));
+  if (cur < 0) cur = weeks.length - 1;
+  const idx = Math.max(0, Math.min(weeks.length - 1, cur + (offs[id] || 0)));
+  offs[id] = idx - cur;
+  return { ms: list.filter(m => monday(m.d) === weeks[idx]).sort((a, b) => a.d - b.d), prev: idx > 0, next: idx < weeks.length - 1, moved: idx !== cur };
+}
+
+/* ---- pintar ---- */
+const logo = src => src ? el('img', { class: 'lg', src, loading: 'lazy', alt: '', onerror: e => e.target.classList.add('e') }) : el('span', { class: 'lg e' });
+function score(a, b, final) {
+  a = a ?? '-'; b = b ?? '-';
+  const c = (x, y) => final && x !== '-' ? (+x > +y ? 'w' : +x < +y ? 'l' : '') : '';
+  return el('div', { class: 'sc' }, el('span', { class: c(a, b) }, a), ' – ', el('span', { class: c(b, a) }, b));
+}
+const clockTxt = c => {
+  if (!c || !c.p) return null;
+  const q = c.p <= 4 ? 'Q' + c.p : (c.p === 5 ? 'PR' : 'PR' + (c.p - 4));
+  return `${q} ${c.m ?? 0}:${String(c.s ?? 0).padStart(2, '0')}`;
+};
+function card(m, t, wk) {
+  const lv = m.ad && state.live[m.ad];
+  const fin = m.st === '1' || (m.ls != null && m.vs != null && !lv);
+  let href, mid;
+  if (lv && !fin) {
+    href = `/estadistica/directe/${m.ad}`;
+    const c = clockTxt(state.clock[m.ad]);
+    mid = [score(lv.scoreLocal, lv.scoreVisitor, false), el('div', { class: 'lv' }, el('i'), 'EN DIRECTE', c && el('span', { class: 'ck' }, c))];
+  } else if (fin) {
+    href = m.uuid ? `/estadistica/partit/${m.uuid}` : `/competicions/resultats/${m.g}/${m.j}`;
+    mid = [score(m.ls, m.vs, true), el('div', { class: 'sb' }, dayLbl(m.d))];
+  } else {
+    href = `/competicions/resultats/${m.g}/${m.j}`;
+    mid = [el('div', { class: 'tt' }, fmtDate(m.d)), el('div', { class: 'sb', title: m.f || '' }, titleCase(m.f))];
+  }
+  const go = d => e => { e.preventDefault(); offs[t.id] = (offs[t.id] || 0) + d; draw(); };
+  return el('div', { class: 'card' },
+    el('div', { class: 'ct' },
+      el('span', { class: 'nm' }, t.alias || t.cat || m.cat || t.name),
+      el('span', { class: 'nav' },
+        el('b', { class: wk.prev ? '' : 'x', title: 'Setmana anterior', onclick: go(-1) }, '‹'),
+        el('i', { class: wk.moved ? 'off' : '' }, m.j ? 'J' + m.j : ''),
+        el('b', { class: wk.next ? '' : 'x', title: 'Setmana següent', onclick: go(1) }, '›'))),
+    el('a', { class: 'cb', href: FCBQ + href, target: '_blank', rel: 'noopener' },
+      logo(m.ll), el('div', { class: 'tm' + (String(m.li) === String(t.id) ? ' me' : ''), title: m.ln }, m.ln),
+      el('div', { class: 'md' }, mid),
+      el('div', { class: 'tm r' + (String(m.vi) === String(t.id) ? ' me' : ''), title: m.vn }, m.vn), logo(m.vl)));
+}
+function draw() {
+  const cards = [];
+  for (const t of myTeams()) {
+    const list = state.teams[t.id];
+    if (!list) continue;
+    const wk = teamWeek(list, t.id);
+    if (wk) wk.ms.forEach(m => cards.push(card(m, t, wk)));
+  }
+  if (cards.length) { $('sh').hidden = false; $('seg').replaceChildren(el('div', { class: 'grid' }, cards)); return; }
+  if (busy) return;
+  if (failed && !bridge) {
+    $('sh').hidden = false;
+    $('seg').replaceChildren(el('div', { class: 'msg' }, 'Per veure els partits dels equips seguits, ',
+      el('a', { href: SCRIPT_URL }, "instal·la l'script FCBQ · Seguint"), ' i torna a carregar.'));
+  } else { $('sh').hidden = true; $('seg').replaceChildren(); }
+}
+
+draw();
+refresh();
+</script>
+</body>
+</html>

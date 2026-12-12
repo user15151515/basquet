@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         FCBQ · Seguint
 // @namespace    fcbq-seguint
-// @version      1.4
+// @version      1.5
 // @description  Equips i lligues seguides a la pàgina del club (i a la web basquet)
 // @match        https://www.basquetcatala.cat/club/*
 // @match        https://www.basquetcatala.cat/equip/*
+// @match        https://www.basquetcatala.cat/competicions/resultats/*
 // @match        https://user15151515.github.io/basquet/
 // @match        https://user15151515.github.io/basquet/index.html
 // @updateURL    https://raw.githubusercontent.com/user15151515/basquet/main/fcbq-seguint.user.js
@@ -142,7 +143,9 @@
   section#react>div>div:first-child{cursor:pointer;position:relative}
   section#react>div>div:first-child::after{content:'▾';position:absolute;right:4px;top:50%;transform:translateY(-50%);color:${NAVY};opacity:.35;font-size:16px;transition:transform .2s}
   section#react.fs-col>div>div:first-child::after{transform:translateY(-50%) rotate(-90deg)}
-  section#react.fs-col>div>div:not(:first-child){display:none!important}`));
+  section#react.fs-col>div>div:not(:first-child){display:none!important}
+  .fs-rs{color:${RED};font-weight:700;font-variant-numeric:tabular-nums}
+  .fs-rclk{font-size:14px;font-weight:700;color:#555;margin-top:2px;font-variant-numeric:tabular-nums}`));
 
   // ---------- comuns ----------
   function star(isOn, onToggle, tip) {
@@ -179,7 +182,50 @@
   }
 
   const clubPage = document.getElementById('club-page');
-  if (clubPage) initClub(clubPage); else initTeam();
+  if (location.pathname.startsWith('/competicions/resultats/')) initResults();
+  else if (clubPage) initClub(clubPage); else initTeam();
+
+  // =====================================================================
+  // PÀGINA DE RESULTATS / CALENDARI: marcador dels partits EN DIRECTE
+  // =====================================================================
+  function initResults() {
+    const rows = [...document.querySelectorAll('.row.rowJornada')].map(r => {
+      const a = r.querySelector('a[href*="/estadistica/directe/"]');
+      const sc = r.querySelector('.rowJornada.fs-38');
+      if (!a || !sc || sc.children.length !== 3) return null;
+      const box = (c) => c.querySelector('div') || c;
+      const clk = el('div', { class: 'fs-rclk' });
+      a.append(clk);
+      return { ad: a.getAttribute('href').match(/directe\/(\d+)/)[1], l: box(sc.children[0]), v: box(sc.children[2]), clk };
+    }).filter(Boolean);
+    if (!rows.length) return;
+
+    let timer = null;
+    async function tick() {
+      timer = null;
+      let live = {};
+      try { live = JSON.parse(await get(LIVE_URL)) || {}; } catch { }
+      await Promise.all(rows.map(async (r) => {
+        const lv = live[r.ad];
+        let c = null;
+        try {
+          const j = JSON.parse(await get(CLOCK_URL + r.ad));
+          if (j && j.matchTime) c = { p: j.period || j.score?.period, m: j.matchTime.minute, s: j.matchTime.second };
+        } catch { }
+        if (lv && lv.scoreLocal != null) {
+          r.l.textContent = lv.scoreLocal; r.v.textContent = lv.scoreVisitor;
+          r.l.classList.add('fs-rs'); r.v.classList.add('fs-rs');
+        }
+        if (c && c.p) {
+          const q = c.p <= 4 ? 'Q' + c.p : (c.p === 5 ? 'PR' : 'PR' + (c.p - 4));
+          r.clk.textContent = `${q} ${c.m ?? 0}:${String(c.s ?? 0).padStart(2, '0')}`;
+        }
+      }));
+      if (!document.hidden) timer = setTimeout(tick, 30000);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) tick(); });
+    tick();
+  }
 
   // =====================================================================
   // PÀGINA D'EQUIP

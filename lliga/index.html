@@ -690,7 +690,7 @@ function applyRem(j){const L=j&&j.lligues;if(!L)return;REM=L;let ch=false;for(co
 if(ch){lload();J=startJ();render();if(location.hash)route()}}
 const REMP=fetch('dades.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(applyRem).catch(()=>{});
 let CPS={};try{CPS=JSON.parse(localStorage.getItem('fq_cap'))||{}}catch(e){}
-document.addEventListener('lliga-pong',e=>{let q;try{q=JSON.parse(e.detail)}catch(_){return}REMP.then(()=>{BR=q;const ch=new Set();let er='';
+let PG=0;document.addEventListener('lliga-pong',e=>{if(PG++)return;let q;try{q=JSON.parse(e.detail)}catch(_){PG=0;return}REMP.then(()=>{BR=q;const ch=new Set();let er='';
 for(const c of q.caps||[]){const k=(c.url||'').replace(/[?#].*/,'').replace(/\/+$/,'');if(!c.html||(CPS[k]||0)>=c.at)continue;const d=parse(c.html);if(!d){CPS[k]=c.at;continue}d.at=c.at;const r=absorb(d);if(typeof r==='string'){er=r;continue}CPS[k]=c.at;if(r.ch)ch.add(r.i)}
 try{localStorage.setItem('fq_cap',JSON.stringify(CPS))}catch(_){}
 lgs().forEach(x=>{const d=x.d;if(!d.g)return;const r=REM[d.g];if(!d.at&&!r){d.at=Date.now();storeL(x.i,d)}if(d.at&&(!r||(r.at||0)<d.at))ch.add(x.i)});

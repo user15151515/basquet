@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.6.1
+// @version      1.6.2
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/lliga/*
@@ -429,25 +429,29 @@
     const c = fcfg(id), h = liveHead[id] || (buf[id] && buf[id].header) || (GM_getValue('acta:' + id) || {}).header;
     if (!p) {
       p = document.createElement('div'); p.id = 'seguir-panel';
-      p.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;font:12px/1.5 system-ui,sans-serif;color:#111;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);min-width:200px';
+      p.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;font:12px/1.5 system-ui,sans-serif;color:#111;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);min-width:200px;max-width:260px;max-height:calc(100vh - 70px);overflow-y:auto;box-sizing:border-box;text-align:left';
+      // Dins un shadow root perquè els estils de la web no el desmuntin
+      p.attachShadow({ mode: 'open' });
       document.body.appendChild(p);
     }
+    const r = p.shadowRoot;
     const chk = (k, l, v) => `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k}" ${v ? 'checked' : ''} style="margin:0 6px 0 0;vertical-align:-2px">${l}</label>`;
     const opt = (v, l) => `<option value="${v}" ${c.equip === v ? 'selected' : ''}>${l}</option>`;
     const esc = t => String(t || '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
-    p.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Avisar quan hi hagi</div>`
+    r.innerHTML = `<style>:host{all:initial}*{box-sizing:border-box;font:12px/1.5 system-ui,sans-serif;color:#111}label{display:block;cursor:pointer;margin:0;padding:1px 0}input{width:auto;height:auto;margin:0 6px 0 0;vertical-align:-2px;position:static;opacity:1;appearance:auto}select{display:block;height:auto;padding:2px}</style>`
+      + `<div style="font-weight:600;margin-bottom:4px">Avisar quan hi hagi</div>`
       + TIPUS.map(([k, l]) => chk(k, l, c.tipus[k])).join('')
       + `<select data-equip style="margin:6px 0 4px;width:100%;font:inherit">${opt('tots', 'Tots dos equips')}${opt('local', esc(h && h.localTeam ? h.localTeam.name : 'Local'))}${opt('visitant', esc(h && h.visitorTeam ? h.visitorTeam.name : 'Visitant'))}</select>`
       + chk('_so', 'Amb so', c.so)
       + `<button data-go style="margin-top:8px;width:100%;font:inherit;color:#fff;background:${c.on ? '#8a3b17' : '#1d7a3a'};border:0;border-radius:5px;padding:6px;cursor:pointer">${c.on ? 'Deixar de seguir' : 'Seguir'}</button>`;
     const read = () => {
       const n = fcfg(id);
-      p.querySelectorAll('input[data-k]').forEach(i => { if (i.dataset.k === '_so') n.so = i.checked; else n.tipus[i.dataset.k] = i.checked; });
-      n.equip = p.querySelector('select').value;
+      r.querySelectorAll('input[data-k]').forEach(i => { if (i.dataset.k === '_so') n.so = i.checked; else n.tipus[i.dataset.k] = i.checked; });
+      n.equip = r.querySelector('select').value;
       return n;
     };
-    p.onchange = () => { fset(id, read()); };
-    p.querySelector('[data-go]').onclick = () => {
+    r.onchange = () => { fset(id, read()); };
+    r.querySelector('[data-go]').onclick = () => {
       const n = read(); n.on = !n.on; fset(id, n);
       p.remove(); followUI();
       if (n.on) {

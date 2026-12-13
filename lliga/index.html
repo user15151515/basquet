@@ -601,7 +601,12 @@ try{history.scrollRestoration='manual'}catch(e){}
 window.addEventListener('popstate',route);
 document.addEventListener('auxclick',e=>{if(e.button!==1)return;const h=link(e);if(h){e.preventDefault();window.open(base()+h,'_blank')}});
 const js=()=>[...new Set(D.matches.map(m=>m[0]))].sort((a,b)=>a-b);
-function startJ(){const l=js();for(const j of l){const ms=D.matches.filter(m=>m[0]===j);if(ms.filter(m=>!pl(m)).length*2>ms.length)return j}return l[l.length-1]}
+// Jornada del cap de setmana que toca: dilluns, el que acaba de passar; de dimarts a diumenge, el d'aquella setmana
+function startJ(now){const l=js();if(!l.length)return 1;now=now||new Date();const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),wd=t.getDay(),R=new Date(t);R.setDate(t.getDate()+(wd===1?-1:wd===0?0:7-wd));
+const y0=t.getMonth()>=7?t.getFullYear():t.getFullYear()-1,dt=s=>{const x=s.split('/').map(Number);return new Date(x[1]>=8?y0:y0+1,x[1]-1,x[0])};
+const md=j=>{const d=D.matches.filter(m=>m[0]===j&&m[5]).map(m=>+dt(m[5])).sort((a,b)=>a-b);return d.length?d[d.length>>1]:null};
+const W=7*864e5,o=l.map(j=>({j,d:md(j)})).filter(x=>x.d!=null);if(!o.length)return l[0];
+let hit=null,hc=0;l.forEach(j=>{const c=D.matches.filter(m=>m[0]===j&&m[5]&&+dt(m[5])>+R-W&&+dt(m[5])<=+R).length;if(c>hc){hc=c;hit=j}});if(hit!=null)return hit;const nx=o.filter(x=>x.d>+R).sort((a,b)=>a.d-b.d)[0];return nx?nx.j:o[o.length-1].j}
 function lnm(d,f){const t=(d.title||'').toLowerCase(),s=/f(e|è)m/.test(t)?' Femení':/mascul/.test(t)?' Masculí':'',x=(f||'').trim().match(/\s([A-Z])$/);return x?'Sènior '+x[1]+s:(d.title||'')}
 function lcat(d){const t=(d.title||'').replace(/^C\.c\.\s*/i,'');if(/segona categoria/i.test(t))return 'Segona Cat.';if(/primera categoria/i.test(t))return 'Primera Cat.';if(/tercera categoria/i.test(t))return 'Tercera Cat.';const m=t.match(/^(1a|2a|3a)\.?\s*territorial/i);if(m)return ({'1a':'Primera','2a':'Segona','3a':'Tercera'}[m[1].toLowerCase()])+' Territorial';return t}
 function render(){$('tt').textContent=lnm(D,F);$('ts').textContent=lcat(D);rlg();rt();rm()}

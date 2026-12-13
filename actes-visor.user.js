@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.5.1
-// @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
+// @version      1.6.0
+// @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/lliga/*
 // @match        file:///*editor-partits.html*
@@ -18,6 +18,7 @@
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
+// @grant        GM_notification
 // @connect      api.github.com
 // @run-at       document-start
 // ==/UserScript==
@@ -193,7 +194,7 @@
     }
     return null;
   }
-  function handle(url, j) {
+  function handle(url, j, req) {
     try { scanLogos(j, 0); } catch (_) { /* res */ }
     const evs = findEvents(j), head = findHeader(j);
     if (!evs && !head) { const id0 = pageId(); if (id0 && buf[id0]) save(id0, buf[id0]); return; }
@@ -201,6 +202,11 @@
     if (!id) return;
     const b = buf[id] || (buf[id] = Object.assign({ header: null, events: [], seen: new Set() }, load(id)));
     if (head) b.header = head;
+    if (evs && req) lastReq[id] = req;
+    if (evs) lastPbpAt[id] = Date.now();
+    // Jugades noves: no vistes i no anteriors a l'última que ja hi havia (si es carreguen jugades antigues no s'avisa)
+    const prevMax = b.events.reduce((m, e) => Math.max(m, gt(e)), -1);
+    const fresh = evs ? evs.filter(e => !b.seen.has(evKey(e)) && gt(e) >= prevMax) : [];
     // La llista sencera (comença amb l'inici del 1r quart) substitueix el que hi hagués: així no es perd cap jugada
     if (evs && evs.some(e => e.eventTypeCode === 'INIPER' && e.period === 1)) { b.events = evs.slice(); b.seen = new Set(evs.map(evKey)); }
     else if (evs) for (const e of evs) {
@@ -209,7 +215,9 @@
       b.seen.add(key); b.events.push(e);
     }
     save(id, b);
+    if (evs) followEvents(id, fresh, b);
   }
+  const lastReq = {}, lastPbpAt = {};
   const evKey = e => e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.eventTypeId, e.eventSubTypeId, e.uuid, e.teamUuid, e.localScore, e.visitorScore]);
   function load(id) {
     const v = GM_getValue('acta:' + id);
@@ -240,22 +248,30 @@
     if (of && !of.__actesEditorHook) {
       const nf = function () {
         const p = of.apply(this, arguments);
-        const url = arguments[0] && arguments[0].url ? arguments[0].url : arguments[0];
-        p.then(r => { if (r && r.ok && /json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(j => handle(url, j)).catch(() => {}); }).catch(() => {});
+        const a0 = arguments[0], a1 = arguments[1];
+        const url = a0 && a0.url ? a0.url : a0;
+        let req = null;
+        try {
+          req = a0 && a0.url ? { url: a0.url, init: { method: a0.method, headers: [...a0.headers], credentials: a0.credentials } }
+            : { url: String(a0), init: a1 && typeof a1 === 'object' ? { method: a1.method, headers: a1.headers, credentials: a1.credentials, body: typeof a1.body === 'string' ? a1.body : undefined } : {} };
+        } catch (_) { /* res */ }
+        p.then(r => { if (r && r.ok && /json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(j => handle(url, j, req)).catch(() => {}); }).catch(() => {});
         return p;
       };
       nf.__actesEditorHook = true; W.fetch = nf;
     }
     const XP = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
     if (XP && !XP.__actesEditorHook) {
-      const oo = XP.open, os = XP.send;
-      XP.open = function (m, url) { this.__visorUrl = url; return oo.apply(this, arguments); };
-      XP.send = function () {
+      const oo = XP.open, os = XP.send, oh = XP.setRequestHeader;
+      XP.open = function (m, url) { this.__visorUrl = url; this.__visorM = m; this.__visorH = []; return oo.apply(this, arguments); };
+      XP.setRequestHeader = function (k, v) { try { this.__visorH.push([k, v]); } catch (_) { /* res */ } return oh.apply(this, arguments); };
+      XP.send = function (body) {
+        const req = { url: String(this.__visorUrl), init: { method: this.__visorM, headers: this.__visorH || [], credentials: this.withCredentials ? 'include' : 'same-origin', body: typeof body === 'string' ? body : undefined } };
         this.addEventListener('load', () => {
           try {
             let j = this.response;
             if (this.responseType === '' || this.responseType === 'text') { const t = this.responseText; if (!t || (t[0] !== '{' && t[0] !== '[')) return; j = JSON.parse(t); }
-            if (j && typeof j === 'object') handle(this.__visorUrl, j);
+            if (j && typeof j === 'object') handle(this.__visorUrl, j, req);
           } catch (_) { /* no és JSON */ }
         });
         return os.apply(this, arguments);
@@ -300,6 +316,153 @@
     }, 1000);
   }
   if (AUTO) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoPbp); else autoPbp(); }
+
+  /* ---------- Seguir el partit en directe: avisos discrets ---------- */
+  // Es fa servir la mateixa jugada a jugada que rep la pàgina. Si la pàgina deixa de demanar-la
+  // (pestanya en segon pla), es torna a demanar la mateixa adreça cada 20 s mentre se segueix.
+  const TIPUS = [
+    ['punts', 'Punts', c => /^D[123]$/.test(c)],
+    ['quarts', 'Final de quart', c => c === 'FINPER'],
+    ['inici', 'Inici de quart', c => c === 'INIPER'],
+    ['tm', 'Temps morts', c => c === 'TM'],
+    ['faltes', 'Faltes', c => /^(P\d?|T\d*|U\d*|DI?\d*|C\d+)$/.test(c)],
+    ['canvis', 'Canvis', c => c === 'IN' || c === 'OUT']
+  ];
+  const DEF_FOLLOW = { on: false, tipus: { punts: true, quarts: true }, equip: 'tots', so: false };
+  const fcfg = id => Object.assign({}, DEF_FOLLOW, GM_getValue('seguir:' + id) || {});
+  const fset = (id, c) => GM_setValue('seguir:' + id, c);
+  const primed = {};
+  const qName = p => p <= 4 ? p + ['', 'r', 'n', 'r', 't'][p] + ' quart' : (p === 5 ? 'la pròrroga' : (p - 4) + 'a pròrroga');
+  const clock = e => String(e.minute || 0).padStart(2, '0') + ':' + String(e.second || 0).padStart(2, '0');
+  const tname = t => t ? (t.shortName && t.shortName.length > 2 ? t.shortName : t.name) : '';
+  function scoreLine(h, e) {
+    const L = h && h.localTeam, V = h && h.visitorTeam;
+    return `${tname(L) || 'Local'} ${e.localScore ?? '-'} - ${e.visitorScore ?? '-'} ${tname(V) || 'Visitant'}`;
+  }
+  function describe(e, h) {
+    const c = e.eventTypeCode, Q = 'Q' + (e.period > 4 ? 'P' + (e.period - 4) : e.period);
+    const team = h && e.teamUuid ? (e.teamUuid === (h.localTeam || {}).uuid ? tname(h.localTeam) : e.teamUuid === (h.visitorTeam || {}).uuid ? tname(h.visitorTeam) : '') : '';
+    const who = (e.actorName || '').trim();
+    const nm = who ? who + (team ? ' (' + team + ')' : '') : team;
+    if (/^D[123]$/.test(c)) return `+${c[1]} ${nm} · ${Q} ${clock(e)}`;
+    if (c === 'FINPER') return e.period >= 4 && e.localScore !== e.visitorScore ? `Final de ${qName(e.period)} (pot ser el final del partit)` : `Final de ${qName(e.period)}`;
+    if (c === 'INIPER') return `Comença ${qName(e.period)}`;
+    if (c === 'TM') return `Temps mort ${team} · ${Q} ${clock(e)}`;
+    if (c === 'IN' || c === 'OUT') return `${c === 'IN' ? 'Entra' : 'Surt'} ${nm}`;
+    return `Falta ${nm} · ${Q} ${clock(e)}`;
+  }
+  function followEvents(id, fresh, b) {
+    if (id !== pageId()) return;
+    // La primera càrrega de cada pàgina només marca el punt de partida
+    if (!primed[id]) { primed[id] = true; return; }
+    const c = fcfg(id);
+    if (!c.on || !fresh.length) return;
+    const h = b.header;
+    const team = e => !h ? '' : e.teamUuid === (h.localTeam || {}).uuid ? 'local' : e.teamUuid === (h.visitorTeam || {}).uuid ? 'visitant' : '';
+    fresh = fresh.slice().sort((x, y) => gt(x) - gt(y));
+    const okTeam = e => c.equip === 'tots' || !team(e) || team(e) === c.equip; // inici/final de quart no tenen equip
+    const hits = fresh.filter(e => TIPUS.some(([k, , f]) => c.tipus[k] && f(e.eventTypeCode || '')) && okTeam(e));
+    if (!hits.length) return;
+    const last = [...fresh].reverse().find(e => e.localScore != null) || hits[hits.length - 1];
+    const title = scoreLine(h, last);
+    const lines = hits.slice(-4).map(e => describe(e, h));
+    if (hits.length > 4) lines.unshift(`(${hits.length} jugades noves)`);
+    notify(id, title, lines.join('\n'));
+  }
+  function notify(id, title, text) {
+    toast(title, text);
+    if (document.visibilityState === 'visible' && document.hasFocus()) return;
+    const c = fcfg(id);
+    try {
+      if (typeof GM_notification === 'function') {
+        GM_notification({ title, text, tag: 'basquet-' + id, silent: !c.so, timeout: 8000, onclick: () => { try { window.focus(); } catch (_) { /* res */ } } });
+        return;
+      }
+    } catch (_) { /* res */ }
+    try {
+      if (window.Notification && Notification.permission === 'granted') {
+        const n = new Notification(title, { body: text, tag: 'basquet-' + id, renotify: true, silent: !c.so });
+        n.onclick = () => { window.focus(); n.close(); };
+      }
+    } catch (_) { /* res */ }
+  }
+  // Avís verd discret a baix a la dreta (dins la pàgina)
+  function toast(title, text) {
+    if (!document.body) return;
+    let box = document.getElementById('seguir-toasts');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'seguir-toasts';
+      box.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'font:12px/1.35 system-ui,sans-serif;color:#fff;background:#1d7a3a;padding:7px 11px;border-radius:6px;opacity:.94;max-width:300px;white-space:pre-line;transition:opacity .6s;box-shadow:0 2px 8px rgba(0,0,0,.2)';
+    el.innerHTML = '<b></b><div></div>';
+    el.firstChild.textContent = title; el.lastChild.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 700); }, 7000);
+  }
+  // Botó i panell per triar què avisar
+  function followUI() {
+    const id = pageId();
+    let btn = document.getElementById('seguir-btn');
+    if (!id) { if (btn) btn.remove(); const p = document.getElementById('seguir-panel'); if (p) p.remove(); return; }
+    if (!document.body) return;
+    const c = fcfg(id);
+    if (!btn) {
+      btn = document.createElement('button'); btn.id = 'seguir-btn';
+      btn.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border:0;border-radius:6px;opacity:.9;cursor:pointer';
+      btn.onclick = () => panel(true);
+      document.body.appendChild(btn);
+    }
+    btn.dataset.id = id;
+    btn.textContent = c.on ? '🔔 Seguint el partit' : '🔔 Seguir el partit';
+    btn.style.background = c.on ? '#1d7a3a' : '#0b0b0b';
+  }
+  function panel(toggle) {
+    const id = pageId(); if (!id) return;
+    let p = document.getElementById('seguir-panel');
+    if (p && toggle) { p.remove(); return; }
+    const c = fcfg(id), h = (buf[id] && buf[id].header) || (GM_getValue('acta:' + id) || {}).header;
+    if (!p) {
+      p = document.createElement('div'); p.id = 'seguir-panel';
+      p.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;font:12px/1.5 system-ui,sans-serif;color:#111;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);min-width:200px';
+      document.body.appendChild(p);
+    }
+    const chk = (k, l, v) => `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k}" ${v ? 'checked' : ''} style="margin:0 6px 0 0;vertical-align:-2px">${l}</label>`;
+    const opt = (v, l) => `<option value="${v}" ${c.equip === v ? 'selected' : ''}>${l}</option>`;
+    const esc = t => String(t || '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    p.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Avisar quan hi hagi</div>`
+      + TIPUS.map(([k, l]) => chk(k, l, c.tipus[k])).join('')
+      + `<select data-equip style="margin:6px 0 4px;width:100%;font:inherit">${opt('tots', 'Tots dos equips')}${opt('local', esc(h && h.localTeam ? h.localTeam.name : 'Local'))}${opt('visitant', esc(h && h.visitorTeam ? h.visitorTeam.name : 'Visitant'))}</select>`
+      + chk('_so', 'Amb so', c.so)
+      + `<button data-go style="margin-top:8px;width:100%;font:inherit;color:#fff;background:${c.on ? '#8a3b17' : '#1d7a3a'};border:0;border-radius:5px;padding:6px;cursor:pointer">${c.on ? 'Deixar de seguir' : 'Seguir'}</button>`;
+    const read = () => {
+      const n = fcfg(id);
+      p.querySelectorAll('input[data-k]').forEach(i => { if (i.dataset.k === '_so') n.so = i.checked; else n.tipus[i.dataset.k] = i.checked; });
+      n.equip = p.querySelector('select').value;
+      return n;
+    };
+    p.onchange = () => { fset(id, read()); };
+    p.querySelector('[data-go]').onclick = () => {
+      const n = read(); n.on = !n.on; fset(id, n);
+      p.remove(); followUI();
+      if (n.on) {
+        if (typeof GM_notification !== 'function' && window.Notification && Notification.permission === 'default') Notification.requestPermission();
+        toast('Seguint el partit', 'T\'avisaré encara que estiguis en una altra pestanya. Deixa aquesta oberta.');
+      }
+    };
+  }
+  setInterval(followUI, 1500);
+  // Si la pàgina no torna a demanar la jugada a jugada, es demana la mateixa adreça
+  setInterval(() => {
+    const id = pageId();
+    if (!id || !fcfg(id).on || !lastReq[id] || Date.now() - (lastPbpAt[id] || 0) < 18000) return;
+    const r = lastReq[id];
+    lastPbpAt[id] = Date.now();
+    try { W.fetch(r.url, Object.assign({}, r.init, { cache: 'no-store' })).catch(() => {}); } catch (_) { /* res */ }
+  }, 20000);
 
   // Indicador discret a la pàgina del partit
   function badge(n, complete, hasHeader, empty) {

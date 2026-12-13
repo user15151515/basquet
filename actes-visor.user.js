@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.7.0
+// @version      1.7.1
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/lliga/*
@@ -339,14 +339,25 @@
   const primed = {};
   const qName = p => p <= 4 ? p + ['', 'r', 'n', 'r', 't'][p] + ' quart' : (p === 5 ? 'la pròrroga' : (p - 4) + 'a pròrroga');
   const clock = e => String(e.minute || 0).padStart(2, '0') + ':' + String(e.second || 0).padStart(2, '0');
-  const tname = t => t ? (t.shortName && t.shortName.length > 2 ? t.shortName : t.name) : '';
-  const tfull = t => t ? (t.name || t.shortName || '') : '';
+  // Nom curt: la paraula principal del nom de l'equip (CB VALL D'EN BAS 1 → Vall, U.E. CLARET A → Claret)
+  const SKIP = new Set(['CB', 'CE', 'UE', 'AE', 'AD', 'CD', 'CN', 'BC', 'CEB', 'AEE', 'UD', 'SAD', 'CLUB', 'BASQUET', 'BÀSQUET', 'BASKET', 'BALONCESTO', 'ESPORTIU', 'ESPORTIVA', 'DEPORTIVO', 'ASSOCIACIÓ', 'ASSOCIACIO', 'FUNDACIÓ', 'FUNDACIO', 'ESCOLA', 'UNIÓ', 'UNIO', 'AGRUPACIÓ', 'AGRUPACIO', 'CENTRE', 'SECCIÓ', 'SECCIO', 'DE', 'DEL', 'D', 'LA', 'EL', 'LES', 'ELS', 'I', 'L']);
+  const cap = w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  function short(t) {
+    const n = t ? (t.name || t.shortName || '') : '';
+    const words = n.replace(/[’']/g, "' ").replace(/\./g, '').split(/[\s\-–,()]+/).map(w => w.replace(/'$/, '')).filter(Boolean);
+    const ok = words.filter(w => !SKIP.has(w.toUpperCase()) && !/^\d+$/.test(w) && w.length > 1);
+    if (!ok.length) return cap(words[0] || '');
+    const i = words.indexOf(ok[0]);
+    // Sant Just, Santa Coloma, Sant Cugat: dues paraules
+    if (/^(SANT|SANTA|SAN|LA|EL)$/i.test(ok[0]) && words[i + 1]) return cap(ok[0]) + ' ' + cap(words[i + 1]);
+    return cap(ok[0]);
+  }
   function describe(e, h) {
     const c = e.eventTypeCode;
     const T = h && e.teamUuid ? (e.teamUuid === (h.localTeam || {}).uuid ? h.localTeam : e.teamUuid === (h.visitorTeam || {}).uuid ? h.visitorTeam : null) : null;
-    const team = tfull(T);
+    const team = T ? short(T) : '';
     if (/^D[123]$/.test(c)) return `+${c[1]} ${team}`;
-    if (c === 'FINPER') return e.period >= 4 && e.localScore !== e.visitorScore ? `Final del ${qName(e.period)} (pot ser el final)` : `Final del ${qName(e.period)}`;
+    if (c === 'FINPER') return e.period >= 4 && e.localScore !== e.visitorScore ? `Final del ${qName(e.period)}` : `Final del ${qName(e.period)}`;
     if (c === 'INIPER') return `Comença el ${qName(e.period)}`;
     if (c === 'TM') return `Temps mort ${team}`;
     if (c === 'IN' || c === 'OUT') return `Canvi ${team}`;
@@ -365,9 +376,7 @@
     const hits = fresh.filter(e => TIPUS.some(([k, , f]) => c.tipus[k] && f(e.eventTypeCode || '')) && okTeam(e));
     if (!hits.length) return;
     const last = [...fresh].reverse().find(e => e.localScore != null) || hits[hits.length - 1];
-    // Línies iguals seguides s'ajunten (2 tirs lliures = +1 +1 → es mostren com a línies separades però sense repetir altres coses)
-    const lines = hits.slice(-3).map(e => describe(e, h));
-    notify(id, h, last, lines);
+    notify(id, h, last, hits.slice(-3).map(e => describe(e, h)));
   }
 
   // Escuts: es busquen a la pàgina i es guarden com a imatge (per poder-los dibuixar a l'avís)
@@ -381,56 +390,90 @@
       } catch (_) { res(null); }
     });
   }
-  async function teamLogo(t) {
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const BAD_IMG = /sprite|icon|banner|patroc|sponsor|publi|fcbq|federaci|avatar|foto|player|jugador|flag|bandera/i;
+  const okImg = i => {
+    if (!i.src || BAD_IMG.test(i.src + ' ' + (i.alt || '') + ' ' + (i.className || ''))) return false;
+    if (i.closest('header,nav,footer')) return false;
+    const r = i.getBoundingClientRect();
+    return r.width >= 16 && r.width <= 260 && r.height >= 16 && r.height <= 260;
+  };
+  function findLogo(t, side) {
+    if (!document.body) return null;
+    const imgs = [...document.images].filter(okImg);
+    const key = norm(short(t)), full = norm(t.name);
+    // 1) imatge amb el nom de l'equip a l'alt o el títol
+    let hit = imgs.find(i => { const a = norm((i.alt || '') + ' ' + (i.title || '')); return a && (a.includes(full) || (key && a.includes(key))); });
+    if (hit) return hit.src;
+    // 2) imatge al costat del text amb el nom
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const v = norm(n.nodeValue);
+      if (!v || v.length > full.length + 12 || !(v === full || v.includes(full) || (key.length > 3 && v.split(' ').includes(key)))) continue;
+      let el = n.parentElement;
+      for (let up = 0; up < 4 && el; up++, el = el.parentElement) {
+        const img = [...el.querySelectorAll('img')].find(okImg);
+        if (img) return img.src;
+      }
+    }
+    // 3) les dues imatges de la mateixa fila més amunt de la pàgina: esquerra = local, dreta = visitant
+    const rows = {};
+    for (const i of imgs) { const r = i.getBoundingClientRect(); const k = Math.round((r.top + scrollY) / 40); (rows[k] = rows[k] || []).push([r.left, i]); }
+    const row = Object.keys(rows).map(Number).sort((a, b) => a - b).map(k => rows[k]).find(r => r.length >= 2);
+    if (row) { row.sort((a, b) => a[0] - b[0]); return (side === 'V' ? row[row.length - 1] : row[0])[1].src; }
+    return null;
+  }
+  async function teamLogo(t, side) {
     if (!t) return null;
-    const key = 'logo:' + (t.uuid || t.name);
-    if (logoMem[key] !== undefined) return logoMem[key];
+    const key = 'logo2:' + (t.uuid || t.name);
+    if (logoMem[key]) return logoMem[key];
     const kept = GM_getValue(key);
     if (kept) return (logoMem[key] = kept);
-    let src = logoHits[String(t.uuid || '').toUpperCase()] || logoHits[String(t.name || '').toUpperCase()] || domLogo(t.name) || (t.shortName && domLogo(t.shortName));
+    let src = logoHits[String(t.uuid || '').toUpperCase()] || logoHits[String(t.name || '').toUpperCase()] || findLogo(t, side);
     if (!src) return null; // es torna a provar a la propera jugada
     if (src.startsWith('//')) src = 'https:' + src;
     const d = src.startsWith('data:') ? src : await blobUrl(src);
-    logoMem[key] = d;
-    if (d && d.length < 400000) GM_setValue(key, d);
+    if (d) { logoMem[key] = d; if (d.length < 400000) GM_setValue(key, d); }
     return d;
   }
   const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
-  const initials = t => (tfull(t) || '?').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  // Imatge de l'avís: escut local · marcador · escut visitant, i a sota la jugada
-  async function banner(h, last, line) {
-    const W2 = 720, H2 = 300, cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+  // Imatge de l'avís (2:1, com la mostra Windows): escut · marcador · escut, i a sota la jugada
+  async function banner(h, last, line, lL, lV) {
+    const W2 = 720, H2 = 360, cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
     const g = cv.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, W2, H2);
-    const [iL, iV] = await Promise.all([teamLogo(h && h.localTeam).then(loadImg), teamLogo(h && h.visitorTeam).then(loadImg)]);
+    const [iL, iV] = await Promise.all([loadImg(lL), loadImg(lV)]);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const cy = 150, S = 130;
     const drawSide = (img, t, cx) => {
-      const S = 150, cy = 115;
       if (img) { const k = Math.min(S / img.width, S / img.height); g.drawImage(img, cx - img.width * k / 2, cy - img.height * k / 2, img.width * k, img.height * k); }
-      else { g.fillStyle = (t && t.color) || '#1d3557'; g.beginPath(); g.arc(cx, cy, 62, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 48px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(initials(t), cx, cy + 2); }
+      else { g.fillStyle = '#333'; g.font = '600 34px system-ui,sans-serif'; g.fillText(short(t), cx, cy, 200); }
     };
-    drawSide(iL, h && h.localTeam, 120); drawSide(iV, h && h.visitorTeam, W2 - 120);
-    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 92px system-ui,sans-serif'; g.fillText(`${last.localScore ?? '-'} - ${last.visitorScore ?? '-'}`, W2 / 2, 118);
-    g.fillStyle = '#1d7a3a'; g.font = 'bold 40px system-ui,sans-serif'; g.fillText(line, W2 / 2, 250, W2 - 40);
+    drawSide(iL, h && h.localTeam, 150); drawSide(iV, h && h.visitorTeam, W2 - 150);
+    g.fillStyle = '#111'; g.font = 'bold 80px system-ui,sans-serif';
+    g.fillText(`${last.localScore ?? '-'} - ${last.visitorScore ?? '-'}`, W2 / 2, cy + 4, 250);
+    g.fillStyle = '#1d7a3a'; g.font = '600 40px system-ui,sans-serif'; g.fillText(line, W2 / 2, 285, W2 - 120);
     try { return cv.toDataURL('image/png'); } catch (_) { return null; }
   }
   async function notify(id, h, last, lines) {
-    const title = `${tname(h && h.localTeam) || 'Local'}  ${last.localScore ?? '-'} - ${last.visitorScore ?? '-'}  ${tname(h && h.visitorTeam) || 'Visitant'}`;
+    const title = `${short(h && h.localTeam) || 'Local'} ${last.localScore ?? '-'} - ${last.visitorScore ?? '-'} ${short(h && h.visitorTeam) || 'Visitant'}`;
     const text = lines.join('\n');
-    const [lL, lV] = await Promise.all([teamLogo(h && h.localTeam), teamLogo(h && h.visitorTeam)]);
+    const [lL, lV] = await Promise.all([teamLogo(h && h.localTeam, 'L'), teamLogo(h && h.visitorTeam, 'V')]);
     toast(h, last, lines, lL, lV);
     if (document.visibilityState === 'visible' && document.hasFocus()) return;
     const c = fcfg(id);
-    const img = await banner(h, last, lines[lines.length - 1]);
     try {
       if (window.Notification && Notification.permission === 'granted') {
-        const n = new Notification(title, { body: text, image: img || undefined, icon: img || undefined, tag: 'basquet-' + id, renotify: true, silent: !c.so });
+        // Amb els dos escuts es fa la imatge; si no n'hi ha, només text
+        const img = lL && lV ? await banner(h, last, lines[lines.length - 1], lL, lV) : null;
+        const n = new Notification(title, { body: text, image: img || undefined, tag: 'basquet-' + id, renotify: true, silent: !c.so });
         n.onclick = () => { window.focus(); n.close(); };
         return;
       }
     } catch (_) { /* res */ }
     try {
-      if (typeof GM_notification === 'function') GM_notification({ title, text, image: img || undefined, tag: 'basquet-' + id, silent: !c.so, timeout: 8000, onclick: () => { try { window.focus(); } catch (_) { /* res */ } } });
+      if (typeof GM_notification === 'function') GM_notification({ title, text, tag: 'basquet-' + id, silent: !c.so, timeout: 8000, onclick: () => { try { window.focus(); } catch (_) { /* res */ } } });
     } catch (_) { /* res */ }
   }
   // Avís verd discret a baix a la dreta (dins la pàgina): escut · marcador · escut, i a sota la jugada
@@ -445,9 +488,10 @@
     const el = document.createElement('div');
     el.style.cssText = 'all:initial;display:block;font:12px/1.35 system-ui,sans-serif;color:#fff;background:#1d7a3a;padding:8px 12px;border-radius:8px;opacity:.95;min-width:170px;max-width:300px;transition:opacity .6s;box-shadow:0 2px 8px rgba(0,0,0,.2);text-align:center';
     const side = (src, t) => {
+      if (!src) { const s = document.createElement('span'); s.style.cssText = 'all:initial;font:600 12px system-ui,sans-serif;color:#fff'; s.textContent = short(t); return s; }
       const s = document.createElement('span');
-      s.style.cssText = 'all:initial;display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;border-radius:50%;background:#fff;overflow:hidden;flex:none;font:bold 10px system-ui,sans-serif;color:#1d7a3a';
-      if (src) { const i = document.createElement('img'); i.src = src; i.style.cssText = 'all:initial;width:22px;height:22px;object-fit:contain'; s.appendChild(i); } else s.textContent = initials(t);
+      s.style.cssText = 'all:initial;display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;border-radius:50%;background:#fff;overflow:hidden;flex:none';
+      const i = document.createElement('img'); i.src = src; i.style.cssText = 'all:initial;width:22px;height:22px;object-fit:contain'; s.appendChild(i);
       return s;
     };
     const top = document.createElement('div');

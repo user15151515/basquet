@@ -700,7 +700,7 @@ const lab = d => {
 };
 const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
 const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ? 0 : own(d.h.v.n) ? 1 : -1; if (me < 0 || a === b) return ''; return (me === 0 ? a > b : b > a) ? 'w' : 'l'; };
-const jn = d => d.j ? 'J' + d.j : '';
+const jn = d => /PRETEMPORADA/i.test(d.carpeta || d.ti || '') ? 'PRE' : d.j ? 'J' + d.j : '';
 let CUR = null; // partit obert (mode temporada)
 const byDate = () => Object.entries(SEASON.partits).sort((a, b) => (a[1].dt || '').localeCompare(b[1].dt || ''));
 function renderSide(cur) {

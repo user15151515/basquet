@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.4.1
-// @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits (editor-partits.html).
+// @version      1.5.0
+// @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
+// @match        https://user15151515.github.io/basquet/lliga/*
 // @match        file:///*editor-partits.html*
 // @match        file:///*visor-partits.html*
 // @updateURL    https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js
@@ -14,6 +15,10 @@
 // @grant        GM_addValueChangeListener
 // @grant        unsafeWindow
 // @grant        GM_openInTab
+// @grant        GM_deleteValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
+// @connect      api.github.com
 // @run-at       document-start
 // ==/UserScript==
 
@@ -21,8 +26,100 @@
   'use strict';
   const SRC = 'actes-visor';
 
+  /* ================= Lliga: resultats per a tothom ================= */
+  // A basquetcatala.cat/competicions/resultats/... es desa el que ja s'ha carregat (cap petició).
+  // A la web de lliga es passa la còpia i es publica a lliga/dades.json amb el token de GitHub de l'editor.
+  const REPO = 'user15151515/basquet', LFILE = 'lliga/dades.json', MAX_CAPS = 12;
+  const setToken = () => {
+    const t = prompt('Token de GitHub (el mateix de l\'editor de partits):', '');
+    if (t == null) return;
+    if (t.trim()) GM_setValue('gh', t.trim()); else GM_deleteValue('gh');
+    if (location.hostname === 'user15151515.github.io') location.reload();
+  };
+  if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Token de GitHub per a la lliga…', setToken);
+  const onReady = f => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', f); else f(); };
+  function pill(id, text, ok, onclick) {
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('div'); el.id = id;
+      el.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border-radius:6px;opacity:.92;max-width:300px;transition:opacity .5s';
+      document.body.appendChild(el);
+    }
+    el.textContent = text; el.style.background = ok ? '#1d7a3a' : '#8a3b17';
+    el.style.cursor = onclick ? 'pointer' : ''; el.onclick = onclick || null;
+    clearTimeout(el.__t); el.style.opacity = '.92';
+    if (ok) el.__t = setTimeout(() => { el.style.opacity = '0'; }, 4000);
+  }
+
+  if (location.hostname === 'www.basquetcatala.cat' && /^\/competicions\/resultats\//.test(location.pathname)) {
+    const grab = () => {
+      if (!document.body || !document.querySelector('.rowsJornada')) return false;
+      const doc = document.documentElement.cloneNode(true);
+      doc.querySelectorAll('script,style,link,noscript,iframe,svg,img,#visor-bulk,#lliga-badge').forEach(e => e.remove());
+      const g = (location.pathname.match(/resultats\/(\d+)/) || [])[1] || '';
+      GM_setValue('cap:' + location.pathname.replace(/\/+$/, ''), { g, url: location.href, at: Date.now(), html: doc.outerHTML });
+      const all = GM_listValues().filter(k => k.startsWith('cap:')).map(k => [k, (GM_getValue(k) || {}).at || 0]).sort((a, b) => b[1] - a[1]);
+      all.slice(MAX_CAPS).forEach(([k]) => GM_deleteValue(k));
+      const n = document.querySelectorAll('.rowsJornada').length;
+      pill('lliga-badge', `✓ Partits desats per a la lliga (${n} ${n === 1 ? 'jornada' : 'jornades'})`, true);
+      return true;
+    };
+    onReady(() => { if (!grab()) { let n = 0; const t = setInterval(() => { if (grab() || ++n > 20) clearInterval(t); }, 500); } });
+  }
+
+  if (location.hostname === 'user15151515.github.io') {
+    const send = (type, data) => document.dispatchEvent(new CustomEvent(type, { detail: JSON.stringify(data) }));
+    const caps = () => GM_listValues().filter(k => k.startsWith('cap:')).map(k => GM_getValue(k)).filter(Boolean).sort((a, b) => a.at - b.at);
+    const hello = () => send('lliga-pong', { caps: caps(), token: !!GM_getValue('gh', '') });
+    document.addEventListener('lliga-ping', hello);
+    document.addEventListener('lliga-token', setToken);
+    // La web avisa de com ha anat: aquí es mostra el senyal
+    document.addEventListener('lliga-estat', e => {
+      let q; try { q = JSON.parse(e.detail); } catch (_) { return; }
+      onReady(() => pill('lliga-badge', q.text, q.ok, q.token ? setToken : null));
+    });
+    const b64e = t => { const b = new TextEncoder().encode(t); let x = ''; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+    const b64d = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
+    const api = (method, body) => new Promise((res, rej) => GM_xmlhttpRequest({
+      method, url: `https://api.github.com/repos/${REPO}/contents/${LFILE}` + (method === 'GET' ? '?ref=main&t=' + Date.now() : ''),
+      headers: { Authorization: 'Bearer ' + GM_getValue('gh', ''), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      data: body ? JSON.stringify(body) : undefined, timeout: 20000,
+      onload: r => res(r), onerror: () => rej(new Error('sense connexió')), ontimeout: () => rej(new Error('sense connexió'))
+    }));
+    async function publish(lligues) {
+      if (!GM_getValue('gh', '')) throw new Error('falta el token');
+      for (let tries = 0; tries < 3; tries++) {
+        const g = await api('GET');
+        let cur = { v: 1, lligues: {} }, sha;
+        if (g.status === 200) { const j = JSON.parse(g.responseText); sha = j.sha; try { cur = JSON.parse(b64d(j.content)); } catch (_) { /* es refà */ } cur.lligues = cur.lligues || {}; }
+        else if (g.status === 401) throw new Error('el token no és vàlid');
+        else if (g.status !== 404) throw new Error('GitHub ' + g.status);
+        let ch = false;
+        for (const k in lligues) { const o = cur.lligues[k]; if (!o || (o.at || 0) < (lligues[k].at || 0)) { cur.lligues[k] = lligues[k]; ch = true; } }
+        if (!ch) return 'igual';
+        const body = { message: 'Lliga: actualitza ' + Object.keys(lligues).join(', '), content: b64e(JSON.stringify(cur)), branch: 'main' };
+        if (sha) body.sha = sha;
+        const p = await api('PUT', body);
+        if (p.status === 200 || p.status === 201) return 'ok';
+        if (p.status === 409 || p.status === 422) continue;
+        if (p.status === 401) throw new Error('el token no és vàlid');
+        if (p.status === 403 || p.status === 404) throw new Error('el token no té permís d\'escriptura');
+        throw new Error('GitHub ' + p.status);
+      }
+      throw new Error('no s\'ha pogut desar');
+    }
+    document.addEventListener('lliga-publica', e => {
+      let q; try { q = JSON.parse(e.detail); } catch (_) { return; }
+      publish(q.lligues || {}).then(r => send('lliga-publicat', { ok: true, r }), err => send('lliga-publicat', { ok: false, err: err.message }));
+    });
+    onReady(hello);
+    return;
+  }
+
   /* ================= Visor (fitxer local) ================= */
   if (location.protocol === 'file:') {
+    // El token de GitHub de l'editor també serveix per publicar la lliga
+    try { const t = (unsafeWindow.localStorage || localStorage).getItem('visor.gh'); if (t && t !== GM_getValue('gh', '')) GM_setValue('gh', t); } catch (_) { /* res */ }
     const all = () => {
       const out = {};
       for (const k of GM_listValues()) if (k.startsWith('acta:')) { const v = GM_getValue(k); if (v) out[v.id] = v; }

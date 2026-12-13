@@ -663,14 +663,43 @@ $('up').onclick=()=>{const o=$('pp').style.display==='none';$('pp').style.displa
 function ingest(v){
 if(v.startsWith('LLIGA-HTML'))v=v.slice(10);if(v.startsWith('LLIGA-SCOUT')){let sc=null;try{sc=JSON.parse(v.slice(11))}catch(e){}if(!sc||!sc.t||!sc.rows){return 'No es reconeix. Prem el marcador a la plantilla de l’equip.'}
 const L=lgs().find(x=>x.d.matches.some(m=>m[6]&&m[6].includes(sc.t)));if(L&&L.i!==LI)setL(L.i);const SC=scl();SC[sc.t]={at:sc.at,hd:sc.hd,rows:sc.rows};try{localStorage.setItem(lk('fq_sc'),JSON.stringify(SC))}catch(e){}
-$('ta').value='';$('pp').style.display='none';V=4;['v0','v1','v2','v3','v4'].forEach((x,z)=>$(x).className=z===4?'on':'');rt();return ''}const d=parse(v);if(!d)return 'No es reconeix. Copia el codi font complet de la pàgina.';
-const same=x=>x&&(d.g&&x.g?x.g===d.g:x.title===d.title&&x.sub===d.sub);if(!same(D)){const L=lgs(),hit=L.find(x=>same(x.d));if(hit)setL(hit.i);else{const pf=F.replace(/\s+\S+$/,'').toLowerCase();sv();LI=LN;LN++;D=def();S={};F=pf&&d.teams.find(t=>t.toLowerCase().startsWith(pf+' '))||''}}
-const ok=new Set(d.matches.filter(m=>!pl(m)).map(m=>K(m,d)));Object.keys(S).forEach(k=>{if(!ok.has(k))delete S[k]});D=d;sv();$('ta').value='';$('pp').style.display='none';J=startJ();render();return ''}
+$('ta').value='';$('pp').style.display='none';V=4;['v0','v1','v2','v3','v4'].forEach((x,z)=>$(x).className=z===4?'on':'');rt();return ''}const d=parse(v);if(!d)return 'No es reconeix. Copia el codi font complet de la pàgina.';d.at=Date.now();
+const r=absorb(d);if(typeof r==='string')return r;if(r.i!==LI)setL(r.i);$('ta').value='';$('pp').style.display='none';J=startJ();render();if(r.ch)pub([r.i]);return ''}
+// Sincronització: lliga/dades.json és l'estat compartit; l'script «Lliga: sincronitza resultats» hi passa les còpies de basquetcatala.cat i el publica
+const sameL=(x,d)=>!!x&&(d.g&&x.g?x.g===d.g:x.title===d.title&&x.sub===d.sub);
+const isFull=d=>new Set(d.matches.map(m=>m[0])).size>4;
+function mergeP(b,d){const ix={};b.matches.forEach((m,z)=>ix[b.teams[m[1]]+'|'+b.teams[m[2]]]=z);const out=b.matches.map(m=>m.slice());
+for(const m of d.matches){const z=ix[d.teams[m[1]]+'|'+d.teams[m[2]]];if(z==null)return null;const o=out[z];o[3]=m[3];o[4]=m[4];if(m[5])o[5]=m[5];if(m[6])o[6]=m[6];else o.length=6}
+return Object.assign({},b,{g:b.g||d.g,title:d.title||b.title,sub:d.sub||b.sub,matches:out})}
+function storeL(i,d){let s;if(i===LI)s=S;else{try{s=JSON.parse(localStorage.getItem(lk('fq_s',i)))}catch(e){}s=s||{}}
+const ok=new Set(d.matches.filter(m=>!pl(m)).map(m=>K(m,d)));Object.keys(s).forEach(k=>{if(!ok.has(k))delete s[k]});
+if(i===LI){D=d;S=s;sv();return}try{localStorage.setItem(lk('fq_d',i),JSON.stringify(d));localStorage.setItem(lk('fq_s',i),JSON.stringify(s))}catch(e){}}
+function absorb(d){const hit=lgs().find(x=>sameL(x.d,d));let nd=d;
+if(!isFull(d)){if(!hit)return 'Obre un cop la pàgina amb totes les jornades (…/0).';nd=mergeP(hit.d,d);if(!nd)return 'No es reconeix.';nd.at=d.at}
+if(hit&&(hit.d.at||0)>(nd.at||0))return{i:hit.i,ch:false};
+const same=hit&&JSON.stringify([hit.d.teams,hit.d.matches,hit.d.g])===JSON.stringify([nd.teams,nd.matches,nd.g]);
+let i;if(hit)i=hit.i;else{const pf=F.replace(/\s+\S+$/,'').toLowerCase();i=LN;LN++;try{localStorage.setItem('fq_ln',LN);localStorage.setItem(lk('fq_f',i),pf&&nd.teams.find(t=>t.toLowerCase().startsWith(pf+' '))||'')}catch(e){}}
+if(same&&hit.d.at)return{i,ch:false};storeL(i,nd);return{i,ch:!same||!hit.d.at}}
+const pack=d=>({g:d.g,title:d.title,sub:d.sub,teams:d.teams,matches:d.matches,at:d.at});
+let BR=null,REM={};
+function pub(ix){if(!BR)return;const o={};lgs().forEach(x=>{if(ix.includes(x.i)&&x.d.g)o[x.d.g]=pack(x.d)});if(!Object.keys(o).length)return;
+if(!BR.token){done('Només aquí: falta el token de GitHub','ko');return}document.dispatchEvent(new CustomEvent('lliga-publica',{detail:JSON.stringify({lligues:o})}))}
+document.addEventListener('lliga-publicat',e=>{let q={};try{q=JSON.parse(e.detail)}catch(_){}if(q.ok){if(q.r==='ok')done('✓ Publicat per a tothom')}else done('No publicat: '+(q.err||'error'),'ko')});
+function applyRem(j){const L=j&&j.lligues;if(!L)return;REM=L;let ch=false;for(const g in L){const r=L[g];if(!r||!Array.isArray(r.teams)||!Array.isArray(r.matches))continue;const x=absorb(Object.assign({},r,{g}));if(x&&x.ch)ch=true}
+if(ch){lload();J=startJ();render();if(location.hash)route()}}
+const REMP=fetch('dades.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(applyRem).catch(()=>{});
+let CPS={};try{CPS=JSON.parse(localStorage.getItem('fq_cap'))||{}}catch(e){}
+document.addEventListener('lliga-pong',e=>{let q;try{q=JSON.parse(e.detail)}catch(_){return}REMP.then(()=>{BR=q;const ch=new Set();let er='';
+for(const c of q.caps||[]){const k=(c.url||'').replace(/[?#].*/,'').replace(/\/+$/,'');if(!c.html||(CPS[k]||0)>=c.at)continue;const d=parse(c.html);if(!d){CPS[k]=c.at;continue}d.at=c.at;const r=absorb(d);if(typeof r==='string'){er=r;continue}CPS[k]=c.at;if(r.ch)ch.add(r.i)}
+try{localStorage.setItem('fq_cap',JSON.stringify(CPS))}catch(_){}
+lgs().forEach(x=>{const d=x.d;if(!d.g)return;const r=REM[d.g];if(!d.at&&!r){d.at=Date.now();storeL(x.i,d)}if(d.at&&(!r||(r.at||0)<d.at))ch.add(x.i)});
+if(ch.size){lload();J=startJ();render();if(location.hash)route();done('✓ Actualitzat');pub([...ch])}else if(er)done(er,'ko')})});
+document.dispatchEvent(new CustomEvent('lliga-ping'));
 $('ta').addEventListener('input',()=>{$('er').textContent='';const v=$('ta').value.trim();if(!v)return;const r=ingest(v);if(r)$('er').textContent=r;else done()});
 // Enganxa sol: en tornar a la pestanya, llegeix el porta-retalls si ve del marcador
 let LCB='';try{LCB=localStorage.getItem('fq_cb')||''}catch(e){}
 const hsh=t=>{let h=0;for(let i=0;i<t.length;i+=7)h=(h*31+t.charCodeAt(i))|0;return t.length+':'+h};
-function done(){let e=$('okt');if(!e){e=document.createElement('div');e.id='okt';e.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;background:var(--s2);border:0.5px solid var(--bd2);border-radius:14px;padding:4px 12px;font-size:12px;color:var(--ok);box-shadow:0 2px 10px rgba(0,0,0,.12);transition:opacity .4s';document.body.appendChild(e)}e.textContent='✓ Actualitzat';e.style.opacity='1';clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity='0',1800)}
+function done(t,c){let e=$('okt');if(!e){e=document.createElement('div');e.id='okt';e.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;background:var(--s2);border:0.5px solid var(--bd2);border-radius:14px;padding:4px 12px;font-size:12px;color:var(--ok);box-shadow:0 2px 10px rgba(0,0,0,.12);transition:opacity .4s';document.body.appendChild(e)}e.textContent=t||'✓ Actualitzat';e.style.color='var(--'+(c||'ok')+')';e.style.opacity='1';clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity='0',c?4000:1800)}
 async function autoClip(){if(document.visibilityState!=='visible'||!navigator.clipboard||!navigator.clipboard.readText)return;let t='';try{t=await navigator.clipboard.readText()}catch(e){return}
 if(!t||!(t.startsWith('LLIGA-SCOUT')||t.startsWith('LLIGA-HTML')))return;const k=hsh(t);if(k===LCB)return;LCB=k;try{localStorage.setItem('fq_cb',k)}catch(e){}if(!ingest(t.trim()))done()}
 window.addEventListener('focus',()=>setTimeout(autoClip,150));document.addEventListener('visibilitychange',()=>setTimeout(autoClip,150));

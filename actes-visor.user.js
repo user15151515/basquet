@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.5.0
+// @version      1.5.1
 // @description  Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/lliga/*
@@ -42,7 +42,7 @@
     let el = document.getElementById(id);
     if (!el) {
       el = document.createElement('div'); el.id = id;
-      el.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border-radius:6px;opacity:.92;max-width:300px;transition:opacity .5s';
+      el.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border-radius:6px;opacity:.92;max-width:300px;transition:opacity .5s';
       document.body.appendChild(el);
     }
     el.textContent = text; el.style.background = ok ? '#1d7a3a' : '#8a3b17';
@@ -55,7 +55,7 @@
     const grab = () => {
       if (!document.body || !document.querySelector('.rowsJornada')) return false;
       const doc = document.documentElement.cloneNode(true);
-      doc.querySelectorAll('script,style,link,noscript,iframe,svg,img,#visor-bulk,#lliga-badge').forEach(e => e.remove());
+      doc.querySelectorAll('script,style,link,noscript,iframe,svg,img,#lliga-badge').forEach(e => e.remove());
       const g = (location.pathname.match(/resultats\/(\d+)/) || [])[1] || '';
       GM_setValue('cap:' + location.pathname.replace(/\/+$/, ''), { g, url: location.href, at: Date.now(), html: doc.outerHTML });
       const all = GM_listValues().filter(k => k.startsWith('cap:')).map(k => [k, (GM_getValue(k) || {}).at || 0]).sort((a, b) => b[1] - a[1]);
@@ -300,38 +300,6 @@
     }, 1000);
   }
   if (AUTO) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoPbp); else autoPbp(); }
-  // A qualsevol pàgina amb enllaços a partits (calendari, resultats): botó per desar totes les actes que falten
-  function bulkButton() {
-    if (pageId() || !document.body) return;
-    const ids = [...new Set([...document.querySelectorAll('a[href*="/estadistica/partit/"]')].map(a => (a.href.match(/\/estadistica\/partit\/([\w-]+)/) || [])[1]).filter(Boolean))];
-    let b = document.getElementById('visor-bulk');
-    const todo = ids.filter(id => !saved(id));
-    if (!ids.length) { if (b) b.remove(); return; }
-    if (!b) {
-      b = document.createElement('button'); b.id = 'visor-bulk';
-      b.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;background:#0b0b0b;color:#fff;padding:8px 12px;border:0;border-radius:6px;opacity:.9;cursor:pointer';
-      document.body.appendChild(b);
-      b.onclick = () => runBulk(ids.filter(id => !saved(id)), b);
-    }
-    if (!b.__busy) b.textContent = todo.length ? `Desar les actes per a l'editor (${todo.length})` : 'Totes les actes desades';
-  }
-  async function runBulk(list, b) {
-    if (!list.length || b.__busy) return;
-    b.__busy = true;
-    let k = 0, ok = 0;
-    for (const id of list) {
-      k++; b.textContent = `Desant acta ${k} de ${list.length}…`;
-      const tab = GM_openInTab(`${location.origin}/estadistica/partit/${id}#visor-auto`, { active: true, insert: true });
-      const t0 = Date.now();
-      while (!saved(id) && Date.now() - t0 < 90000) await new Promise(r => setTimeout(r, 1500));
-      if (saved(id)) ok++;
-      try { tab.close(); } catch (_) {}
-      await new Promise(r => setTimeout(r, 2500));
-    }
-    b.__busy = false;
-    b.textContent = ok === list.length ? `Fet: ${ok} actes desades` : `${ok} de ${list.length} actes desades. Torna-ho a provar per a les que falten.`;
-  }
-  setInterval(bulkButton, 2000);
 
   // Indicador discret a la pàgina del partit
   function badge(n, complete, hasHeader, empty) {

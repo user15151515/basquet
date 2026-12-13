@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Actes per a l'editor de partits
 // @namespace    jana-visor-partits
-// @version      1.6.0
+// @version      1.6.1
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom.
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/lliga/*
@@ -20,6 +20,7 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_notification
 // @connect      api.github.com
+// @connect      streaming.optimalwayconsulting.com
 // @run-at       document-start
 // ==/UserScript==
 
@@ -195,6 +196,7 @@
     return null;
   }
   function handle(url, j, req) {
+    if (j && Array.isArray(j.moves) && liveId()) { liveData(liveId(), j); return; }
     try { scanLogos(j, 0); } catch (_) { /* res */ }
     const evs = findEvents(j), head = findHeader(j);
     if (!evs && !head) { const id0 = pageId(); if (id0 && buf[id0]) save(id0, buf[id0]); return; }
@@ -352,7 +354,7 @@
     return `Falta ${nm} · ${Q} ${clock(e)}`;
   }
   function followEvents(id, fresh, b) {
-    if (id !== pageId()) return;
+    if (id !== curId()) return;
     // La primera càrrega de cada pàgina només marca el punt de partida
     if (!primed[id]) { primed[id] = true; return; }
     const c = fcfg(id);
@@ -405,7 +407,7 @@
   }
   // Botó i panell per triar què avisar
   function followUI() {
-    const id = pageId();
+    const id = curId();
     let btn = document.getElementById('seguir-btn');
     if (!id) { if (btn) btn.remove(); const p = document.getElementById('seguir-panel'); if (p) p.remove(); return; }
     if (!document.body) return;
@@ -421,10 +423,10 @@
     btn.style.background = c.on ? '#1d7a3a' : '#0b0b0b';
   }
   function panel(toggle) {
-    const id = pageId(); if (!id) return;
+    const id = curId(); if (!id) return;
     let p = document.getElementById('seguir-panel');
     if (p && toggle) { p.remove(); return; }
-    const c = fcfg(id), h = (buf[id] && buf[id].header) || (GM_getValue('acta:' + id) || {}).header;
+    const c = fcfg(id), h = liveHead[id] || (buf[id] && buf[id].header) || (GM_getValue('acta:' + id) || {}).header;
     if (!p) {
       p = document.createElement('div'); p.id = 'seguir-panel';
       p.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;font:12px/1.5 system-ui,sans-serif;color:#111;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);min-width:200px';
@@ -458,11 +460,63 @@
   // Si la pàgina no torna a demanar la jugada a jugada, es demana la mateixa adreça
   setInterval(() => {
     const id = pageId();
-    if (!id || !fcfg(id).on || !lastReq[id] || Date.now() - (lastPbpAt[id] || 0) < 18000) return;
+    if (!id || id !== curId() || !fcfg(id).on || !lastReq[id] || Date.now() - (lastPbpAt[id] || 0) < 18000) return;
     const r = lastReq[id];
     lastPbpAt[id] = Date.now();
     try { W.fetch(r.url, Object.assign({}, r.init, { cache: 'no-store' })).catch(() => {}); } catch (_) { /* res */ }
   }, 20000);
+
+
+  /* ---------- Partits en directe (/estadistica/directe/ID) ---------- */
+  // La Federació dona tot el directe a streaming.optimalwayconsulting.com/fcbq/streaming/match-id/ID
+  // (jugades a "moves", de la més antiga a la més nova). Es llegeix cada 10 s mentre la pàgina és oberta.
+  const liveId = () => { const m = location.pathname.match(/\/estadistica\/directe\/(\d+)/); return m ? m[1] : null; };
+  const curId = () => pageId() || (liveId() ? 'd' + liveId() : null);
+  const LIVE_API = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/match-id/';
+  const liveHead = {}, liveSeen = {};
+  function liveCode(m) {
+    const t = m.move || '', k = m.idMove;
+    let x;
+    if ((x = t.match(/^Cistella de ([123])/i))) return 'D' + x[1];
+    if (k === 92 || k === 93 || k === 94) return 'D' + (k - 91);
+    if (k === 116 || /final de per[ií]ode/i.test(t)) return 'FINPER';
+    if (/inici de per[ií]ode|comen[cç]a/i.test(t)) return 'INIPER';
+    if (k === 113 || /temps mort/i.test(t)) return 'TM';
+    if (k === 112 || /entra al camp/i.test(t)) return 'IN';
+    if (k === 115 || /surt del camp/i.test(t)) return 'OUT';
+    if (m.foulNumber != null || /falta|personal|t[eè]cnica|antiesportiva|desqualificant/i.test(t)) return 'P';
+    return 'X' + (k || '');
+  }
+  function liveData(mid, j) {
+    if (!j || !Array.isArray(j.moves) || String(j.idMatchIntern) !== String(mid)) return;
+    const id = 'd' + mid, T = {};
+    for (const t of j.teams || []) T[t.teamIdIntern] = { uuid: String(t.teamIdIntern), name: t.name, shortName: t.shortName };
+    const h = liveHead[id] = { localTeam: T[j.localId] || { uuid: String(j.localId), name: 'Local' }, visitorTeam: T[j.visitId] || { uuid: String(j.visitId), name: 'Visitant' } };
+    const seen = liveSeen[id] || (liveSeen[id] = new Set());
+    const fresh = [];
+    for (const m of j.moves) {
+      const key = m.eventUuid || [m.idMove, m.period, m.min, m.sec, m.idTeam, m.actorId, m.actorName, m.score, m.timestamp].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const sc = String(m.score || '').split('-');
+      fresh.push({ eventTypeCode: liveCode(m), period: m.period, minute: m.min, second: m.sec, teamUuid: m.idTeam ? String(m.idTeam) : '',
+        actorName: m.actorName, localScore: sc.length === 2 ? +sc[0] : null, visitorScore: sc.length === 2 ? +sc[1] : null });
+    }
+    followEvents(id, fresh, { header: h });
+  }
+  let livePolling = false;
+  async function livePoll() {
+    const mid = liveId();
+    if (!mid || livePolling) return;
+    livePolling = true;
+    try {
+      const r = await fetch(LIVE_API + mid + '?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) liveData(mid, await r.json());
+    } catch (_) { /* es torna a provar */ }
+    livePolling = false;
+  }
+  setInterval(livePoll, 10000);
+  onReady(livePoll);
 
   // Indicador discret a la pàgina del partit
   function badge(n, complete, hasHeader, empty) {

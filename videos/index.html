@@ -589,7 +589,7 @@ $('#hit').addEventListener('wheel', e => {
   Z.x = px - (px - Z.x) * ns / Z.s; Z.y = py - (py - Z.y) * ns / Z.s; Z.s = ns; zApply();
 }, { passive: false });
 let drag = null;
-$('#hit').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
+$('#hit').addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
 $('#hit').addEventListener('pointermove', e => {
   if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
@@ -612,6 +612,154 @@ document.addEventListener('keydown', e => {
   else if (e.code === 'ArrowRight') { e.preventDefault(); jump(5); }
 });
 
+/* ===== Guardar clip: mateixa eina a l'editor i al visualitzador =====
+   Tria un tros (com a molt 30 s abans i 30 s després del moment actual) i el desa sense recodificar
+   des dels vídeos originals (protocol visor-partits:clip, obrir.ps1). */
+const ClipTool = (() => {
+  const css = `
+.ckb{position:absolute;left:12px;right:12px;bottom:58px;z-index:40;display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(14,19,27,.86);color:#fff;border-radius:8px;font:500 12.5px/1 system-ui,"Segoe UI",sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none}
+.ckb button{background:none;border:0;color:#fff;cursor:pointer;padding:4px;display:flex;align-items:center;font:inherit}
+.ckb svg{width:18px;height:18px;fill:#fff}
+.ckb .ck-tr{position:relative;flex:1;height:24px;background:rgba(255,255,255,.13);border-radius:4px;cursor:pointer;touch-action:none}
+.ckb .ck-s{position:absolute;top:0;bottom:0;background:rgba(255,194,51,.26);box-shadow:inset 0 0 0 2px #ffc233;border-radius:3px;cursor:grab}
+.ckb .ck-h{position:absolute;top:-4px;bottom:-4px;width:9px;background:#ffc233;border-radius:3px;cursor:ew-resize}
+.ckb .ck-h[data-h=a]{left:-5px}.ckb .ck-h[data-h=b]{right:-5px}
+.ckb .ck-ph{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+.ckb .ck-t{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.9}
+.ckb .ck-ok{background:#ffc233;color:#14171c;font-weight:600;border-radius:5px;padding:6px 12px}
+.ckb .ck-ok:hover{filter:brightness(1.06)}
+.ckb .ck-x{opacity:.7;font-size:18px;line-height:18px;padding:2px 4px}.ckb .ck-x:hover{opacity:1}
+.ckm{position:absolute;z-index:41;min-width:140px;background:#fff;color:#14171c;border-radius:6px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.3);font:500 13px/1 system-ui,"Segoe UI",sans-serif}
+.ckm button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:4px;cursor:pointer;font:inherit;color:inherit}
+.ckm button:hover{background:#eef1f5}
+.ckn{position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#15803d;color:#fff;padding:7px 12px;border-radius:6px;font:500 12.5px/1.2 system-ui,"Segoe UI",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none}
+.ckn.on{opacity:1}`;
+  const PLAY = 'M8 5v14l11-7z', PAUSE = 'M7 5h4v14H7zm6 0h4v14h-4z';
+  let S = null, M = null;
+  const addCss = () => { if (document.getElementById('ck-css')) return; const s = document.createElement('style'); s.id = 'ck-css'; s.textContent = css; document.head.appendChild(s); };
+  const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + s.toFixed(1).padStart(4, '0'); };
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  function draw() {
+    const { el, lo, hi, a, b } = S, f = x => ((x - lo) / (hi - lo)) * 100;
+    const s = el.querySelector('.ck-s'); s.style.left = f(a) + '%'; s.style.width = (f(b) - f(a)) + '%';
+    el.querySelector('.ck-t').textContent = `${fmt(a)} – ${fmt(b)} · ${(b - a).toFixed(1).replace('.', ',')} s`;
+  }
+  function frame() {
+    if (!S) return;
+    const t = S.o.get();
+    if (isFinite(t)) S.el.querySelector('.ck-ph').style.left = clamp((t - S.lo) / (S.hi - S.lo) * 100, 0, 100) + '%';
+    if (S.playing && t >= S.b) { S.o.pause(); setPlaying(false); }
+  }
+  function setPlaying(p) { S.playing = p; S.el.querySelector('.ck-p path').setAttribute('d', p ? PAUSE : PLAY); }
+  let lastSeek = 0, seekT = null;
+  function seek(t, final) {
+    clearTimeout(seekT);
+    const now = Date.now();
+    if (final || now - lastSeek > 90) { lastSeek = now; S.o.seek(t); }
+    else seekT = setTimeout(() => S && S.o.seek(t), 90);
+  }
+  // o: { stage, get(), dur, seek(t), play(), pause(), save(a, b) }
+  function open(o) {
+    addCss(); close(); hideMenu();
+    const t = o.get(); if (!isFinite(t)) return;
+    const dur = o.dur > 0 ? o.dur : t + 30;
+    const lo = Math.max(0, t - 30), hi = Math.min(dur, t + 30);
+    if (hi - lo < 1) return;
+    const el = document.createElement('div'); el.className = 'ckb';
+    el.innerHTML = `<button class="ck-p" title="Reproduir el tros"><svg viewBox="0 0 24 24"><path d="${PLAY}"/></svg></button><div class="ck-tr"><div class="ck-s"><i class="ck-h" data-h="a"></i><i class="ck-h" data-h="b"></i></div><i class="ck-ph"></i></div><span class="ck-t"></span><button class="ck-ok">Guardar</button><button class="ck-x" title="Tancar">×</button>`;
+    o.stage.appendChild(el);
+    S = { o, el, lo, hi, a: Math.max(lo, t - 8), b: Math.min(hi, t + 4), playing: false };
+    if (S.b - S.a < 1) { S.a = lo; S.b = hi; }
+    o.pause(); draw();
+    S.iv = setInterval(frame, 80); frame();
+    for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick', 'wheel', 'contextmenu']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+    el.querySelector('.ck-x').onclick = close;
+    el.querySelector('.ck-ok').onclick = save;
+    el.querySelector('.ck-p').onclick = () => {
+      if (S.playing) { o.pause(); setPlaying(false); return; }
+      const now = o.get(); o.seek(now >= S.a && now < S.b - 0.3 ? now : S.a); o.play(); setPlaying(true);
+    };
+    const tr = el.querySelector('.ck-tr');
+    tr.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = tr.getBoundingClientRect(), at = x => S.lo + clamp((x - r.left) / r.width, 0, 1) * (S.hi - S.lo);
+      const h = e.target.dataset.h || (e.target.classList.contains('ck-s') ? 'm' : null);
+      if (S.playing) { o.pause(); setPlaying(false); }
+      if (!h) { seek(at(e.clientX), true); return; }
+      tr.setPointerCapture(e.pointerId);
+      const x0 = at(e.clientX), a0 = S.a, b0 = S.b;
+      const mv = ev => {
+        const x = at(ev.clientX);
+        if (h === 'a') { S.a = clamp(x, S.lo, S.b - 0.5); seek(S.a); }
+        else if (h === 'b') { S.b = clamp(x, S.a + 0.5, S.hi); seek(S.b); }
+        else { const d = clamp(x - x0, S.lo - a0, S.hi - b0); S.a = a0 + d; S.b = b0 + d; seek(S.a); }
+        draw();
+      };
+      const up = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); tr.removeEventListener('pointercancel', up); seek(h === 'b' ? S.b : S.a, true); };
+      tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', up); tr.addEventListener('pointercancel', up);
+    });
+    S.key = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Enter' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); e.stopPropagation(); save(); }
+    };
+    document.addEventListener('keydown', S.key, true);
+  }
+  function save() {
+    if (!S) return;
+    const a = Math.round(S.a * 100) / 100, b = Math.round(S.b * 100) / 100, o = S.o;
+    if (S.playing) o.pause();
+    close(); o.save(a, b);
+  }
+  function close() {
+    if (!S) return;
+    clearInterval(S.iv); document.removeEventListener('keydown', S.key, true); S.el.remove(); S = null;
+  }
+  // Menú mínim del clic dret (el visualitzador no en té cap)
+  function menu(e, stage, items) {
+    e.preventDefault(); addCss(); hideMenu();
+    const r = stage.getBoundingClientRect(), m = document.createElement('div'); m.className = 'ckm';
+    m.innerHTML = items.map((it, i) => `<button data-i="${i}">${it[0]}</button>`).join('');
+    m.addEventListener('pointerdown', ev => ev.stopPropagation());
+    m.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; hideMenu(); items[+b.dataset.i][1](); };
+    stage.appendChild(m);
+    m.style.left = clamp(e.clientX - r.left, 4, r.width - m.offsetWidth - 4) + 'px';
+    m.style.top = clamp(e.clientY - r.top, 4, r.height - m.offsetHeight - 4) + 'px';
+    M = m;
+    setTimeout(() => { document.addEventListener('pointerdown', hideMenu, { once: true }); document.addEventListener('keydown', hideMenu, { once: true }); }, 0);
+  }
+  function hideMenu() { if (M) { M.remove(); M = null; } }
+  let nT = null;
+  function note(msg) {
+    addCss();
+    let n = document.getElementById('ck-note');
+    if (!n) { n = document.createElement('div'); n.id = 'ck-note'; n.className = 'ckn'; }
+    (document.fullscreenElement || document.body).appendChild(n);
+    n.textContent = msg; n.classList.add('on'); clearTimeout(nT); nT = setTimeout(() => n.classList.remove('on'), 2600);
+  }
+  // Envia el tall a obrir.ps1 (protocol visor-partits:, visor-obrir.reg)
+  function send(rel, a, b) {
+    const l = document.createElement('a');
+    l.href = `visor-partits:clip?p=${encodeURIComponent(rel)}&a=${a}&b=${b}`;
+    document.body.appendChild(l); l.click(); l.remove();
+    note('Guardant el clip…');
+  }
+  return { open, close, menu, note, send, get on() { return !!S; } };
+})();
+// Clic dret al vídeo > Guardar clip: es talla dels vídeos originals de la carpeta del partit (al PC on hi ha BASQUET)
+$('#hit').addEventListener('contextmenu', e => {
+  if (!D || !D.carpeta || !P || !P.getCurrentTime) return;
+  ClipTool.menu(e, $('#stage'), [['Guardar clip', clipStart]]);
+});
+function clipStart() {
+  const d = D;
+  $('#cover').classList.add('off');
+  ClipTool.open({
+    stage: $('#stage'), get: () => P.getCurrentTime(), dur: dur || d.du,
+    seek: t => P.seekTo(Math.max(0, t), true), play: () => P.playVideo(), pause: () => P.pauseVideo(),
+    save: (a, b) => ClipTool.send(d.carpeta, a, b),
+  });
+}
+
 /* ---- reproductor de YouTube ---- */
 let prev = null;
 function tick() {
@@ -628,12 +776,12 @@ function tick() {
     renderSb(t);
     if (playing && prev != null && t > prev && t - prev < 1.5 && D.pp) for (const e of D.pp) if (e[0] > prev && e[0] <= t) { renderSb(t); pop(e); }
     prev = t;
-    if (epOn(D) && playing && !(FT && $('#onlyC').checked) && !inSeg(D, t) && Date.now() - (window.__aj || 0) > 1500) {
+    if (!ClipTool.on && epOn(D) && playing && !(FT && $('#onlyC').checked) && !inSeg(D, t) && Date.now() - (window.__aj || 0) > 1500) {
       window.__aj = Date.now();
       const nx = segsOf(D).find(([a]) => a > t);
       if (nx) P.seekTo(nx[0], true); else P.pauseVideo();
     }
-    if (FT && playing && $('#onlyC').checked) {
+    if (!ClipTool.on && FT && playing && $('#onlyC').checked) {
       const L = spans(D), inside = L.some(([a, b]) => t >= a - 1 && t <= b);
       if (!inside && Date.now() - (window.__aj || 0) > 1500) {
         const nx = L.find(([a]) => a > t);
@@ -674,6 +822,7 @@ function normData(d) {
   d._n = 1; return d;
 }
 function show(d, at) {
+  ClipTool.close();
   normData(d);
   D = d; started = false; prev = null; dur = 0; lastSb = '';
   $('#sb').style.display = 'none'; $('#sb').classList.remove('alt');

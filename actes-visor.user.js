@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.0.0
+// @version      2.1.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -818,8 +818,8 @@
   // =====================================================================
   const MSSTATS = 'https://msstats.optimalwayconsulting.com/v1/fcbq';
   const FIRST_STATS_SEASON = 2019;            // abans no hi ha estadística digital
-  const API_CONC = 6;   // 6 grups alhora x 2 equips, però mai més de MAX_INFLIGHT (6) peticions obertes alhora
-  const TTL_CURRENT = 24 * 3600 * 1000;   // la temporada actual es refresca un cop al dia
+  const API_CONC = 2;   // 2 grups alhora (per tenir el següent a punt), però a l'API només hi va una petició cada vegada
+  const TTL_CURRENT = 7 * 24 * 3600 * 1000;   // la temporada actual es refresca un cop per setmana (en segon pla, d'una en una)
   const SEASONS = [...document.querySelectorAll('#temporada option')]
     .map((o) => parseInt(o.value, 10)).filter((v) => v >= FIRST_STATS_SEASON).sort((a, b) => b - a);
   const CURRENT = SEASONS[0];
@@ -836,7 +836,10 @@
     infantil: { label: 'Infantil', test: (c) => / infantil /.test(c) && !/ pre infantil |preinfantil/.test(c) },
     preinfantil: { label: 'Pre-infantil', test: (c) => / pre infantil |preinfantil/.test(c) },
   };
-  const NO_STATS = (c) => /mini|escol/.test(c); // Mini/Pre-mini no tenen estadística: ni s'hi pregunta
+  const NO_STATS = (c) => /mini|escol/.test(c);
+  // Ordre d'edat de les categories (per revisar primer les més probables d'una persona ja trobada)
+  const AGE_RANK = ['preinfantil', 'infantil', 'cadet', 'junior', 'sots', 'senior'];
+  const ageIdx = (cat) => { const n = ' ' + norm(cat || '') + ' '; const i = AGE_RANK.findIndex((k) => AGES[k].test(n)); return i < 0 ? null : i; }; // Mini/Pre-mini no tenen estadística: ni s'hi pregunta
 
   // Fila de filtres comuna (temporada, sexe, edat, territorial)
   const sel = (id, opts) => `<select id="${id}" class="form-control input-sm">${opts}</select>`;
@@ -892,14 +895,33 @@
   let cacheHits = 0;
   // Memòria cau "ràpida": si hi ha dades guardades es retornen a l'instant, encara que siguin d'ahir.
   // Les de la temporada actual que hagin caducat s'actualitzen en segon pla (la propera cerca ja les tindrà noves).
+  // Una sola actualització en segon pla alhora i només quan no hi ha cap cerca en marxa (abans se'n
+  // disparaven centenars de cop i competien amb la cerca: el servidor tallava).
   const refreshing = new Set();
+  const refreshQ = [];
+  let refreshBusy = false;
   function refreshLater(key, loader) {
     if (refreshing.has(key)) return;
     refreshing.add(key);
-    loader()
-      .then(async (d) => { mem.set(key, d); memT.set(key, Date.now()); try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ } })
-      .catch(() => { /* ja es tornarà a provar */ })
-      .finally(() => refreshing.delete(key));
+    refreshQ.push([key, loader]);
+    pumpRefresh();
+  }
+  async function pumpRefresh() {
+    if (refreshBusy) return;
+    refreshBusy = true;
+    try {
+      while (refreshQ.length) {
+        while (running) await sleep(2000);
+        const [key, loader] = refreshQ.shift();
+        try {
+          const d = await loader();
+          mem.set(key, d); memT.set(key, Date.now());
+          try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
+        } catch (e) { /* ja es tornarà a provar */ }
+        refreshing.delete(key);
+        await sleep(500);
+      }
+    } finally { refreshBusy = false; }
   }
   const memT = new Map();   // quan es va desar cada clau que és a memòria
   async function cached(key, season, loader) {
@@ -958,16 +980,19 @@
     return tokenP;
   }
 
-  // Reintents: la API talla connexions (ERR_EMPTY_RESPONSE) quan va carregada.
-  // Fre global: quan el servidor talla, totes les peticions s'esperen una mica (cada cop més si continua tallant)
-  // i a més no hi ha mai més de MAX_INFLIGHT peticions obertes alhora.
-  let pauseUntil = 0, strikes = 0, inflight = 0;
-  const MAX_INFLIGHT = 6;
+  // Com una persona: poques peticions a l'API alhora i una pausa curta entre peticions.
+  // Amb 6 alhora el servidor tallava 1 de cada 4 (ERR_EMPTY_RESPONSE) i acabava negant l'accés.
+  // Si encara talla, totes s'esperen (cada cop més si continua tallant).
+  // Es comença amb 2 alhora; al primer tall, una sola per a la resta de la sessió.
+  let pauseUntil = 0, strikes = 0, inflight = 0, lastStart = 0, MAX_INFLIGHT = 2;
+  const GAP_MS = 250;
   async function apiGet(url) {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
-      while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT) await sleep(Math.min(1000, Math.max(100, pauseUntil - Date.now())));
-      inflight++;
+      while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
+        await sleep(Math.min(1000, Math.max(30, pauseUntil - Date.now(), GAP_MS - (Date.now() - lastStart))));
+      }
+      inflight++; lastStart = Date.now();
       let netFail = false;
       try {
         NET.req++;
@@ -984,10 +1009,10 @@
       finally { inflight--; }
       if (netFail) {
         NET.fail++;
+        MAX_INFLIGHT = 1;
         strikes = Math.min(strikes + 1, 8);
-        pauseUntil = Math.max(pauseUntil, Date.now() + 500 * strikes);   // el servidor talla: frenem tots
+        pauseUntil = Math.max(pauseUntil, Date.now() + 1500 * strikes);   // el servidor talla: frenem tots
       }
-      await sleep(800 * (i + 1) + Math.random() * 400);
     }
     throw new Error('API');
   }
@@ -1182,7 +1207,8 @@
   // Recorre tots els grups que compleixen els filtres, de la temporada més recent a la més antiga.
   // onGroup(g, dades) es crida per cada grup; say(stats, prefix) per informar del progrés
   // (cada segon, encara que no hagi acabat cap grup: així sempre es veu que la cerca avança).
-  async function scanGroups(f, onGroup, say) {
+  // rank(g) opcional: com més baix, abans es revisa el grup (es torna a calcular a cada grup)
+  async function scanGroups(f, onGroup, say, rank) {
     const st = { done: 0, total: 0, errors: 0, t0: Date.now(), si: 0, ns: f.seasons.length, sdone: 0, stotal: 0,
       req0: NET.req, fail0: NET.fail, phase: '' };
     const seenGroups = new Set();
@@ -1248,13 +1274,22 @@
         st.phase = `${seasonLabel(season)}: `;
         tick(true);
 
-        await pool(groups, async (g) => {
-          try { onGroup(g, await loadPlayers(season, g.id)); }
-          catch (e) { if (e instanceof GoneError) st.gone = (st.gone || 0) + 1; else if (!stopWith(e)) st.errors++; }
-          st.done++; st.sdone++;
-          tick();
-          return false;
-        }, API_CONC);
+        const left = groups.slice();
+        const pick = () => {
+          if (!rank || left.length < 2) return left.shift();
+          let bi = 0, bv = Infinity;
+          for (let i = 0; i < left.length; i++) { const v = rank(left[i]); if (v < bv) { bv = v; bi = i; } }
+          return left.splice(bi, 1)[0];
+        };
+        await Promise.all(Array.from({ length: API_CONC }, async () => {
+          while (!stopFlag && left.length) {
+            const g = pick();
+            try { onGroup(g, await loadPlayers(season, g.id)); }
+            catch (e) { if (e instanceof GoneError) st.gone = (st.gone || 0) + 1; else if (!stopWith(e)) st.errors++; }
+            st.done++; st.sdone++;
+            tick();
+          }
+        }));
       }
     } finally {
       clearInterval(timer);
@@ -1269,7 +1304,7 @@
     const frac = st.ns ? Math.min(1, (st.si + (st.stotal ? st.sdone / st.stotal : 0)) / st.ns) : 0;
     const eta = secs >= 8 && frac >= 0.03 && frac < 1 ? secs * (1 - frac) / frac : 0;
     const wait = pauseUntil - Date.now();
-    const req = NET.req - st.req0, retry = NET.fail - st.fail0;
+    const req = NET.req - st.req0;
     return `${extra}Revisats ${st.done}/${st.total} grups · ${found}` +
       (st.errors ? ` · ${st.errors} errors` : '') + ` · ${Math.round(secs)} s` + (eta ? ` · queden ~${fmtDur(eta)}` : '') +
       `<div style="height:4px;background:#dde4ee;border-radius:2px;margin:5px 0 3px;overflow:hidden">` +
@@ -1277,12 +1312,11 @@
       `<span style="font-size:11px;color:#888">` +
       (st.ns > 1 ? `Temporada ${st.si + 1} de ${st.ns} · ` : '') +
       (req ? `${req} consultes a la federació` : 'llegint la memòria cau') +
-      (retry ? ` · ${retry} reintents` : '') +
-      (wait > 300 ? ` · <span style="color:#a60">el servidor va carregat: esperant ${Math.ceil(wait / 1000)} s…</span>` : '') +
+      (wait > 300 ? ` · <span style="color:#a60">el servidor demana calma: esperant ${Math.ceil(wait / 1000)} s…</span>` : '') +
       `</span>`;
   };
   const doneText = (st, found) =>
-    (st.fatal ? `<span style="color:#b00">Aturat: ${esc(st.fatal)}</span><br>` : '') +
+    (st.fatal ? `<span style="color:#b00">Aturat: ${esc(st.fatal)}</span> El que ja s'ha revisat queda desat: en tornar a cercar continua on s'ha quedat.<br>` : '') +
     (st.captcha ? `<span style="color:#b00">La federació demana verificació: <a href="${esc(st.captcha)}" target="_blank">obre aquesta pàgina</a>, fes el captcha i torna a cercar (el que ja s'ha revisat no es torna a baixar).</span><br>` : '') +
     (stopFlag ? `Aturat. Revisats ${st.done}/${st.total}` : `Fet. ${st.total} grups revisats`) + ` · ${found}` +
     (st.errors ? ` · ${st.errors} errors (torna a cercar per reintentar-los)` : '') +
@@ -1415,7 +1449,19 @@
           else hits.set(key, { season: g.season, gid: g.id, name, uuid, teamId, teamName, where: [where], pj: pj || 0, pts: pts || 0, min: min || 0, cats: new Set([g.cat]) });
           render();
         }
-      }, (s, extra) => status(progressText(s, extra, found())));
+      }, (s, extra) => status(progressText(s, extra, found())), (g) => {
+        // Quan ja s'ha trobat la persona, primer es miren les categories de l'edat que li tocaria
+        // aquella temporada (les categories són de 2 anys). Al final es revisa tot igualment.
+        if (!hits.size) return 0;
+        const a = ageIdx(g.cat);
+        if (a == null) return 3;
+        let best = Infinity;
+        for (const h of hits.values()) for (const c of h.cats) {
+          const b = ageIdx(c);
+          if (b != null) best = Math.min(best, Math.abs(a - (b - (h.season - g.season) / 2)));
+        }
+        return best === Infinity ? 3 : best;
+      });
 
       render();
       status(doneText(st, hits.size ? found() : 'cap coincidència'));

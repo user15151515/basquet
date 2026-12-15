@@ -95,13 +95,13 @@ footer a{text-decoration:underline;text-underline-offset:2px}
 <script>
 'use strict';
 /* ===== Seguint: el mateix que l'script FCBQ · Seguint a la pàgina del club =====
-   Les dades venen de la Federació (ESB i directe). Si l'script FCBQ · Seguint (1.4+) és instal·lat,
+   Les dades venen de la Federació (ESB i directe). Si l'script FCBQ Scripts (abans FCBQ · Seguint) és instal·lat,
    fa de pont (evita el CORS) i passa els equips seguits; si no, es prova directament amb els últims equips coneguts. */
 const ESB_FALLBACK = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
 const LIVE_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/results';
 const CLOCK_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/match-id/';
 const FCBQ = 'https://www.basquetcatala.cat';
-const SCRIPT_URL = 'https://raw.githubusercontent.com/user15151515/basquet/main/fcbq-seguint.user.js';
+const SCRIPT_URL = 'https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js';
 const $ = id => document.getElementById(id);
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -267,7 +267,7 @@ function draw() {
   if (failed && !bridge) {
     $('sh').hidden = false;
     $('seg').replaceChildren(el('div', { class: 'msg' }, 'Per veure els partits dels equips seguits, ',
-      el('a', { href: SCRIPT_URL }, "instal·la l'script FCBQ · Seguint"), ' i torna a carregar.'));
+      el('a', { href: SCRIPT_URL }, "instal·la l'script FCBQ Scripts"), ' i torna a carregar.'));
   } else { $('sh').hidden = true; $('seg').replaceChildren(); }
 }
 

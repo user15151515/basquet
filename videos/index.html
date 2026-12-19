@@ -131,6 +131,12 @@ aside::-webkit-scrollbar{display:none}
 .mi b{flex:1;min-width:0;font:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mi .r{font:inherit;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mi .r.w{color:#15803d}.mi .r.l{color:#dc2626}
+.mg{margin:0 0 6px}
+.mg>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:8px 4px 8px 2px;border-bottom:1px solid var(--line);margin-bottom:4px;color:var(--navy);font:700 13px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;user-select:none}
+.mg>summary::-webkit-details-marker{display:none}
+.mg>summary::before{content:'';width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.mg[open]>summary::before{transform:rotate(90deg)}
+.mg>summary .n{margin-left:auto;color:var(--ink3);font-weight:600;letter-spacing:0}
 #msel{width:100%;margin-bottom:14px;background:#fff;color:var(--navy);border:1px solid var(--line);border-radius:6px;padding:10px;font:600 15px Barlow,sans-serif}
 /* línia de temps */
 /* cronologia */
@@ -855,11 +861,33 @@ const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ?
 const jn = d => /PRETEMPORADA/i.test(d.carpeta || d.ti || '') ? 'PRE' : d.j ? 'J' + d.j : '';
 let CUR = null; // partit obert (mode temporada)
 const byDate = () => Object.entries(SEASON.partits).sort((a, b) => (a[1].dt || '').localeCompare(b[1].dt || ''));
+// Equip del partit: la subcarpeta de la temporada (p. ex. 2425/SENIOR/...), si n'hi ha
+const TEAM_NAME = { SENIOR: 'Sènior', JUNIOR: 'Júnior', CADET: 'Cadet', INFANTIL: 'Infantil', MINI: 'Mini' };
+const teamOf = d => { const p = (d.carpeta || '').split('/'), t = p.length > 2 ? p[1].toUpperCase() : ''; return t in TEAM_NAME ? t : ''; }; // PRETEMPORADA etc. no són equips
+const teamLab = t => TEAM_NAME[t] || (t.charAt(0) + t.slice(1).toLowerCase());
+const GOPEN = {}; // desplegables oberts/tancats per l'usuari
 function renderSide(cur) {
   const list = byDate().reverse();
-  $('#ml').innerHTML = list.map(([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span><b>${esc(lab(d))}</b><span class="r ${wl(d)}">${res(d)}</span></button>`).join('');
-  $('#msel').innerHTML = list.map(([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc([jn(d), lab(d), res(d)].filter(Boolean).join(' · '))}</option>`).join('');
+  const item = ([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span><b>${esc(lab(d))}</b><span class="r ${wl(d)}">${res(d)}</span></button>`;
+  const opt = ([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc([jn(d), lab(d), res(d)].filter(Boolean).join(' · '))}</option>`;
+  const teams = [...new Set(list.map(([, d]) => teamOf(d)))];
+  if (teams.length < 2) {
+    $('#ml').innerHTML = list.map(item).join('');
+    $('#msel').innerHTML = list.map(opt).join('');
+    return;
+  }
+  // Més d'un equip a la temporada: un desplegable per equip (Sènior primer)
+  const order = t => { const i = Object.keys(TEAM_NAME).indexOf(t); return i < 0 ? 99 : i; };
+  teams.sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+  const curTeam = cur && SEASON.partits[cur] ? teamOf(SEASON.partits[cur]) : '';
+  const groups = teams.map(t => [t, list.filter(([, d]) => teamOf(d) === t)]);
+  $('#ml').innerHTML = groups.map(([t, l]) => {
+    const open = t in GOPEN ? GOPEN[t] || t === curTeam : t === curTeam;
+    return `<details class="mg" data-t="${esc(t)}" ${open ? 'open' : ''}><summary>${esc(teamLab(t || 'Altres'))}<span class="n">${l.length}</span></summary>${l.map(item).join('')}</details>`;
+  }).join('');
+  $('#msel').innerHTML = groups.map(([t, l]) => `<optgroup label="${esc(teamLab(t || 'Altres'))}">${l.map(opt).join('')}</optgroup>`).join('');
 }
+$('#ml').addEventListener('toggle', e => { const g = e.target.closest && e.target.closest('.mg'); if (g) GOPEN[g.dataset.t] = g.open; }, true);
 function pick(k, at) {
   if (!SEASON.partits[k]) return; CUR = k;
   const qs = new URLSearchParams(location.search); qs.set('p', k);

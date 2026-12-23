@@ -1,0 +1,3130 @@
+// ==UserScript==
+// @name         FCBQ Scripts
+// @namespace    jana-visor-partits
+// @version      2.2.1
+// @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
+// @match        https://www.basquetcatala.cat/*
+// @match        https://user15151515.github.io/basquet/
+// @match        https://user15151515.github.io/basquet/index.html
+// @match        https://user15151515.github.io/basquet/lliga/*
+// @match        file:///*editor-partits.html*
+// @match        file:///*visor-partits.html*
+// @updateURL    https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js
+// @downloadURL  https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_listValues
+// @grant        GM_addValueChangeListener
+// @grant        unsafeWindow
+// @grant        GM_openInTab
+// @grant        GM_deleteValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
+// @grant        GM_notification
+// @grant        GM_setClipboard
+// @connect      api.github.com
+// @connect      streaming.optimalwayconsulting.com
+// @connect      esb.optimalwayconsulting.com
+// @run-at       document-start
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  const SRC = 'actes-visor';
+
+  /* ================= Seguint: arrencada i pas de dades de l'script antic ================= */
+  const onGH = location.hostname === 'user15151515.github.io';
+  const onFCBQ = location.hostname === 'www.basquetcatala.cat';
+  if ((onGH && /^\/basquet\/(index\.html)?$/.test(location.pathname)) ||
+      (onFCBQ && /^\/(club|equip|competicions\/resultats)\//.test(location.pathname))) {
+    (document.readyState === 'loading' ? f => document.addEventListener('DOMContentLoaded', f) : f => f())(seguint);
+  }
+  if (onFCBQ && /^\/(club|equip)\//.test(location.pathname)) {
+    (document.readyState === 'loading' ? f => document.addEventListener('DOMContentLoaded', f) : f => f())(() => setTimeout(exportIA, 300));
+  }
+  // L'script antic "FCBQ · Seguint" (2.0) envia els equips i lligues seguits; aquí es guarden (sense esborrar res)
+  if (onGH || onFCBQ) document.addEventListener('fcbq-seguint-migra', e => {
+    let d; try { d = JSON.parse(e.detail); } catch (_) { return; }
+    if (!d || typeof d !== 'object') return;
+    const obj = v => { try { const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (_) { return null; } };
+    for (const k of ['teams', 'leagues']) {
+      const inc = obj(d[k]); if (!inc) continue;
+      const cur = obj(GM_getValue('sg:' + k, null)) || {};
+      for (const [id, v] of Object.entries(inc)) if (!(id in cur) && v && typeof v === 'object') cur[id] = v;
+      GM_setValue('sg:' + k, JSON.stringify(cur));
+    }
+    if ((d.liveCollapsed === 'true' || d.liveCollapsed === 'false') && GM_getValue('sg:liveCollapsed', null) == null) GM_setValue('sg:liveCollapsed', d.liveCollapsed);
+    document.dispatchEvent(new CustomEvent('fcbq-seguint-migra-ok'));
+  });
+  // A la web basquet només hi ha Seguint (la lliga és a /basquet/lliga/)
+  if (onGH && !location.pathname.startsWith('/basquet/lliga')) return;
+
+  /* ================= Lliga: resultats per a tothom ================= */
+  // A basquetcatala.cat/competicions/resultats/... es desa el que ja s'ha carregat (cap petició).
+  // A la web de lliga es passa la còpia i es publica a lliga/dades.json amb el token de GitHub de l'editor.
+  const REPO = 'user15151515/basquet', LFILE = 'lliga/dades.json', MAX_CAPS = 12;
+  const setToken = () => {
+    const t = prompt('Token de GitHub (el mateix de l\'editor de partits):', '');
+    if (t == null) return;
+    if (t.trim()) GM_setValue('gh', t.trim()); else GM_deleteValue('gh');
+    if (location.hostname === 'user15151515.github.io') location.reload();
+  };
+  if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Token de GitHub per a la lliga…', setToken);
+  const onReady = f => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', f); else f(); };
+  function pill(id, text, ok, onclick) {
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('div'); el.id = id;
+      el.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border-radius:6px;opacity:.92;max-width:300px;transition:opacity .5s';
+      document.body.appendChild(el);
+    }
+    el.textContent = text; el.style.background = ok ? '#1d7a3a' : '#8a3b17';
+    el.style.cursor = onclick ? 'pointer' : ''; el.onclick = onclick || null;
+    clearTimeout(el.__t); el.style.opacity = '.92';
+    if (ok) el.__t = setTimeout(() => { el.style.opacity = '0'; }, 4000);
+  }
+
+  if (location.hostname === 'www.basquetcatala.cat' && /^\/competicions\/resultats\//.test(location.pathname)) {
+    const grab = () => {
+      if (!document.body || !document.querySelector('.rowsJornada')) return false;
+      const doc = document.documentElement.cloneNode(true);
+      doc.querySelectorAll('script,style,link,noscript,iframe,svg,img,#lliga-badge').forEach(e => e.remove());
+      const g = (location.pathname.match(/resultats\/(\d+)/) || [])[1] || '';
+      GM_setValue('cap:' + location.pathname.replace(/\/+$/, ''), { g, url: location.href, at: Date.now(), html: doc.outerHTML });
+      const all = GM_listValues().filter(k => k.startsWith('cap:')).map(k => [k, (GM_getValue(k) || {}).at || 0]).sort((a, b) => b[1] - a[1]);
+      all.slice(MAX_CAPS).forEach(([k]) => GM_deleteValue(k));
+      const n = document.querySelectorAll('.rowsJornada').length;
+      pill('lliga-badge', `✓ Partits desats per a la lliga (${n} ${n === 1 ? 'jornada' : 'jornades'})`, true);
+      return true;
+    };
+    onReady(() => { if (!grab()) { let n = 0; const t = setInterval(() => { if (grab() || ++n > 20) clearInterval(t); }, 500); } });
+  }
+
+  if (location.hostname === 'user15151515.github.io') {
+    const send = (type, data) => document.dispatchEvent(new CustomEvent(type, { detail: JSON.stringify(data) }));
+    const caps = () => GM_listValues().filter(k => k.startsWith('cap:')).map(k => GM_getValue(k)).filter(Boolean).sort((a, b) => a.at - b.at);
+    const hello = () => send('lliga-pong', { caps: caps(), token: !!GM_getValue('gh', '') });
+    document.addEventListener('lliga-ping', hello);
+    document.addEventListener('lliga-token', setToken);
+    // La web avisa de com ha anat: aquí es mostra el senyal
+    document.addEventListener('lliga-estat', e => {
+      let q; try { q = JSON.parse(e.detail); } catch (_) { return; }
+      onReady(() => pill('lliga-badge', q.text, q.ok, q.token ? setToken : null));
+    });
+    const b64e = t => { const b = new TextEncoder().encode(t); let x = ''; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+    const b64d = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0)));
+    const api = (method, body) => new Promise((res, rej) => GM_xmlhttpRequest({
+      method, url: `https://api.github.com/repos/${REPO}/contents/${LFILE}` + (method === 'GET' ? '?ref=main&t=' + Date.now() : ''),
+      headers: { Authorization: 'Bearer ' + GM_getValue('gh', ''), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      data: body ? JSON.stringify(body) : undefined, timeout: 20000,
+      onload: r => res(r), onerror: () => rej(new Error('sense connexió')), ontimeout: () => rej(new Error('sense connexió'))
+    }));
+    async function publish(lligues) {
+      if (!GM_getValue('gh', '')) throw new Error('falta el token');
+      for (let tries = 0; tries < 3; tries++) {
+        const g = await api('GET');
+        let cur = { v: 1, lligues: {} }, sha;
+        if (g.status === 200) { const j = JSON.parse(g.responseText); sha = j.sha; try { cur = JSON.parse(b64d(j.content)); } catch (_) { /* es refà */ } cur.lligues = cur.lligues || {}; }
+        else if (g.status === 401) throw new Error('el token no és vàlid');
+        else if (g.status !== 404) throw new Error('GitHub ' + g.status);
+        let ch = false;
+        for (const k in lligues) { const o = cur.lligues[k]; if (!o || (o.at || 0) < (lligues[k].at || 0)) { cur.lligues[k] = lligues[k]; ch = true; } }
+        if (!ch) return 'igual';
+        const body = { message: 'Lliga: actualitza ' + Object.keys(lligues).join(', '), content: b64e(JSON.stringify(cur)), branch: 'main' };
+        if (sha) body.sha = sha;
+        const p = await api('PUT', body);
+        if (p.status === 200 || p.status === 201) return 'ok';
+        if (p.status === 409 || p.status === 422) continue;
+        if (p.status === 401) throw new Error('el token no és vàlid');
+        if (p.status === 403 || p.status === 404) throw new Error('el token no té permís d\'escriptura');
+        throw new Error('GitHub ' + p.status);
+      }
+      throw new Error('no s\'ha pogut desar');
+    }
+    document.addEventListener('lliga-publica', e => {
+      let q; try { q = JSON.parse(e.detail); } catch (_) { return; }
+      publish(q.lligues || {}).then(r => send('lliga-publicat', { ok: true, r }), err => send('lliga-publicat', { ok: false, err: err.message }));
+    });
+    onReady(hello);
+    return;
+  }
+
+  /* ================= Visor (fitxer local) ================= */
+  if (location.protocol === 'file:') {
+    // El token de GitHub de l'editor també serveix per publicar la lliga
+    try { const t = (unsafeWindow.localStorage || localStorage).getItem('visor.gh'); if (t && t !== GM_getValue('gh', '')) GM_setValue('gh', t); } catch (_) { /* res */ }
+    const all = () => {
+      const out = {};
+      for (const k of GM_listValues()) if (k.startsWith('acta:')) { const v = GM_getValue(k); if (v) out[v.id] = v; }
+      return out;
+    };
+    const send = actes => window.postMessage({ source: SRC, type: 'actes', actes }, '*');
+    window.addEventListener('message', e => { if (e.data && e.data.source === 'visor' && e.data.type === 'hola') send(all()); });
+    const start = () => send(all());
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    // Quan es desa una acta nova amb el visor obert, s'hi envia de seguida
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener('ultima', () => send(all()));
+    return;
+  }
+
+  if (location.hostname === 'www.basquetcatala.cat' && /^\/llistatCompeticions\/temporades/.test(location.pathname)) onReady(cercador);
+
+  /* ================= basquetcatala.cat ================= */
+  // Només llegeix les respostes que la mateixa pàgina rep (no fa cap petició ni toca cap credencial).
+  const W = unsafeWindow;
+  const pageId = () => { const m = location.pathname.match(/\/estadistica\/partit\/([\w-]+)/); return m ? m[1] : null; };
+  const buf = {}; // id -> {header, events, seen:Set}
+
+  function isEventList(a) { return Array.isArray(a) && a.length > 0 && a.some(x => x && typeof x === 'object' && 'eventTypeCode' in x && 'period' in x); }
+  function findEvents(j) {
+    if (!j || typeof j !== 'object') return null;
+    if (isEventList(j)) return j;
+    for (const k of ['playByPlay', 'content', 'data', 'items', 'events']) if (isEventList(j[k])) return j[k];
+    if (j.pbp && isEventList(j.pbp.playByPlay)) return j.pbp.playByPlay;
+    return null;
+  }
+  function findHeader(j) {
+    if (!j || typeof j !== 'object') return null;
+    const h = j.header && j.header.localTeam ? j.header : (j.localTeam && j.visitorTeam ? j : null);
+    return h && h.localTeam && h.localTeam.name ? h : null;
+  }
+  function uuidFrom(url) { const m = String(url).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i); return m ? m[0] : null; }
+
+  // Escuts: es busquen adreces d'imatge dins de qualsevol resposta que parli d'un equip
+  const IMG_RE = /^(https?:)?\/\/[^\s"']+\.(png|jpe?g|svg|webp|gif)(\?[^\s"']*)?$/i;
+  const logoHits = {}; // clau (uuid o nom en majúscules) -> url
+  function scanLogos(o, depth) {
+    if (!o || typeof o !== 'object' || depth > 6) return;
+    if (Array.isArray(o)) { for (const x of o) scanLogos(x, depth + 1); return; }
+    let img = null;
+    for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && (IMG_RE.test(v) || (/logo|escut|shield|crest|badge|image|img/i.test(k) && /^(https?:)?\/\//.test(v)))) { img = v; break; }
+    if (img) for (const k of ['uuid', 'teamUuid', 'clubUuid', 'id', 'name', 'teamName', 'clubName']) if (typeof o[k] === 'string') logoHits[o[k].toUpperCase()] = img;
+    for (const v of Object.values(o)) if (v && typeof v === 'object') scanLogos(v, depth + 1);
+  }
+  function logosFor(h) {
+    if (!h) return null;
+    const out = {};
+    for (const t of [h.localTeam, h.visitorTeam]) {
+      if (!t) continue;
+      const u = logoHits[(t.uuid || '').toUpperCase()] || logoHits[(t.name || '').toUpperCase()] || domLogo(t.name);
+      if (u) out[t.uuid] = u.startsWith('//') ? 'https:' + u : u;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  // A la pàgina: imatge (o fons) a prop del text amb el nom de l'equip
+  function domLogo(name) {
+    if (!name || !document.body) return null;
+    const N = name.trim().toUpperCase();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue.trim().toUpperCase() !== N) continue;
+      let el = n.parentElement;
+      for (let up = 0; up < 4 && el; up++, el = el.parentElement) {
+        const img = el.querySelector('img[src]');
+        if (img && !/sprite|icon/i.test(img.src)) return img.src;
+        for (const d of el.querySelectorAll('[style*="background-image"]')) { const m = d.style.backgroundImage.match(/url\(["']?([^"')]+)/); if (m) return m[1]; }
+      }
+    }
+    return null;
+  }
+  function handle(url, j, req) {
+    iaCapture(url, j);
+    if (j && Array.isArray(j.moves) && liveId()) { liveData(liveId(), j); return; }
+    try { scanLogos(j, 0); } catch (_) { /* res */ }
+    const evs = findEvents(j), head = findHeader(j);
+    if (!evs && !head) { const id0 = pageId(); if (id0 && buf[id0]) save(id0, buf[id0]); return; }
+    const id = pageId() || uuidFrom(url);
+    if (!id) return;
+    const b = buf[id] || (buf[id] = Object.assign({ header: null, events: [], seen: new Set() }, load(id)));
+    if (head) b.header = head;
+    if (evs && req) lastReq[id] = req;
+    if (evs) lastPbpAt[id] = Date.now();
+    // Jugades noves: no vistes i no anteriors a l'última que ja hi havia (si es carreguen jugades antigues no s'avisa)
+    const prevMax = b.events.reduce((m, e) => Math.max(m, gt(e)), -1);
+    const fresh = evs ? evs.filter(e => !b.seen.has(evKey(e)) && gt(e) >= prevMax) : [];
+    // La llista sencera (comença amb l'inici del 1r quart) substitueix el que hi hagués: així no es perd cap jugada
+    if (evs && evs.some(e => e.eventTypeCode === 'INIPER' && e.period === 1)) { b.events = evs.slice(); b.seen = new Set(evs.map(evKey)); }
+    else if (evs) for (const e of evs) {
+      const key = evKey(e);
+      if (b.seen.has(key)) continue;
+      b.seen.add(key); b.events.push(e);
+    }
+    save(id, b);
+    if (evs) followEvents(id, fresh, b);
+  }
+  const lastReq = {}, lastPbpAt = {};
+  const evKey = e => e.eventUuid || JSON.stringify([e.period, e.minute, e.second, e.eventTypeCode, e.eventTypeId, e.eventSubTypeId, e.uuid, e.teamUuid, e.localScore, e.visitorScore]);
+  function load(id) {
+    const v = GM_getValue('acta:' + id);
+    if (!v) return {};
+    const seen = new Set(v.events.map(evKey));
+    return { header: v.header, events: v.events.slice(), seen };
+  }
+  const gt = e => (e.period <= 4 ? (e.period - 1) * 600 + 600 : 2400 + (e.period - 4) * 300) - ((e.minute || 0) * 60 + (e.second || 0));
+  let saveT;
+  function save(id, b) {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      let events = b.events.slice();
+      // L'acta es desa de la més antiga a la més nova
+      if (events.length > 1 && gt(events[0]) > gt(events[events.length - 1])) events.reverse();
+      const complete = events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1);
+      const old = GM_getValue('acta:' + id);
+      const logos = logosFor(b.header) || (old && old.logos) || null;
+      GM_setValue('acta:' + id, { id, v: 2, header: b.header, events, complete, logos, savedAt: new Date().toISOString() });
+      GM_setValue('ultima', id + '|' + Date.now());
+      badge(events.length, complete, !!b.header);
+    }, 400);
+  }
+
+  // Hook de fetch i XHR: es llegeix una còpia de la resposta
+  try {
+    const of = W.fetch;
+    if (of && !of.__actesEditorHook) {
+      const nf = function () {
+        const p = of.apply(this, arguments);
+        const a0 = arguments[0], a1 = arguments[1];
+        const url = a0 && a0.url ? a0.url : a0;
+        let req = null;
+        try {
+          req = a0 && a0.url ? { url: a0.url, init: { method: a0.method, headers: [...a0.headers], credentials: a0.credentials } }
+            : { url: String(a0), init: a1 && typeof a1 === 'object' ? { method: a1.method, headers: a1.headers, credentials: a1.credentials, body: typeof a1.body === 'string' ? a1.body : undefined } : {} };
+        } catch (_) { /* res */ }
+        p.then(r => { if (r && r.ok && /json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(j => handle(url, j, req)).catch(() => {}); }).catch(() => {});
+        return p;
+      };
+      nf.__actesEditorHook = true; W.fetch = nf;
+    }
+    const XP = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
+    if (XP && !XP.__actesEditorHook) {
+      const oo = XP.open, os = XP.send, oh = XP.setRequestHeader;
+      XP.open = function (m, url) { this.__visorUrl = url; this.__visorM = m; this.__visorH = []; return oo.apply(this, arguments); };
+      XP.setRequestHeader = function (k, v) { try { this.__visorH.push([k, v]); } catch (_) { /* res */ } return oh.apply(this, arguments); };
+      XP.send = function (body) {
+        const req = { url: String(this.__visorUrl), init: { method: this.__visorM, headers: this.__visorH || [], credentials: this.withCredentials ? 'include' : 'same-origin', body: typeof body === 'string' ? body : undefined } };
+        this.addEventListener('load', () => {
+          try {
+            let j = this.response;
+            if (this.responseType === '' || this.responseType === 'text') { const t = this.responseText; if (!t || (t[0] !== '{' && t[0] !== '[')) return; j = JSON.parse(t); }
+            if (j && typeof j === 'object') handle(this.__visorUrl, j, req);
+          } catch (_) { /* no és JSON */ }
+        });
+        return os.apply(this, arguments);
+      };
+      XP.__actesEditorHook = true;
+    }
+  } catch (_) { /* res */ }
+
+  // Si en uns segons no ha arribat la jugada a jugada, s'avisa
+  let lastPath = null;
+  setInterval(() => {
+    const id = pageId();
+    if (!id || location.pathname === lastPath) return;
+    lastPath = location.pathname;
+    setTimeout(() => {
+      if (pageId() !== id) return;
+      const b = buf[id] || load(id);
+      if (b.events && b.events.length && b.header && !(GM_getValue('acta:' + id) || {}).logos) { buf[id] = buf[id] || Object.assign({ seen: new Set() }, b); save(id, buf[id]); }
+      const sv = GM_getValue('acta:' + id);
+      if (sv && sv.events && sv.events.length) badge(sv.events.length, !!sv.complete, !!sv.header);
+      else if (!b.events || !b.events.length) badge(0, false, false, true);
+      else badge(b.events.length, b.events.some(e => e.eventTypeCode === 'INIPER' && e.period === 1), !!b.header);
+    }, 4000);
+  }, 1000);
+
+  /* ---------- Desar moltes actes de cop ---------- */
+  const AUTO = location.hash === '#visor-auto';
+  // v2: desada amb la llista sencera (les de versions anteriors podien haver perdut alguna jugada)
+  const saved = id => { const v = GM_getValue('acta:' + id); return !!(v && v.v >= 2 && v.complete && v.header); };
+  // A la pàgina d'un partit: s'obre la pestanya Jugada a jugada i es baixa fins al final sol
+  function autoPbp() {
+    const id = pageId(); if (!id) return;
+    let tries = 0;
+    const iv = setInterval(() => {
+      tries++;
+      if (saved(id)) { clearInterval(iv); return; }
+      if (tries > 90) { clearInterval(iv); return; }
+      const tab = [...document.querySelectorAll('a,button,li,[role=tab],span,div')].find(el => el.children.length === 0 && /^\s*jugada a jugada\s*$/i.test(el.textContent || ''));
+      if (tab && !tab.__visorClicked) { tab.__visorClicked = true; tab.click(); }
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      for (const el of document.querySelectorAll('div,ul,section,tbody')) if (el.scrollHeight > el.clientHeight + 40 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+    }, 1000);
+  }
+  if (AUTO) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoPbp); else autoPbp(); }
+
+  /* ---------- Seguir el partit en directe: avisos discrets ---------- */
+  // Es fa servir la mateixa jugada a jugada que rep la pàgina. Si la pàgina deixa de demanar-la
+  // (pestanya en segon pla), es torna a demanar la mateixa adreça cada 20 s mentre se segueix.
+  const TIPUS = [
+    ['punts', 'Punts', c => /^D[123]$/.test(c)],
+    ['quarts', 'Final de quart', c => c === 'FINPER'],
+    ['inici', 'Inici de quart', c => c === 'INIPER'],
+    ['tm', 'Temps morts', c => c === 'TM'],
+    ['faltes', 'Faltes', c => /^(P\d?|T\d*|U\d*|DI?\d*|C\d+)$/.test(c)],
+    ['canvis', 'Canvis', c => c === 'IN' || c === 'OUT']
+  ];
+  const DEF_FOLLOW = { on: false, tipus: { punts: true, quarts: true }, equip: 'tots', so: false };
+  const fcfg = id => Object.assign({}, DEF_FOLLOW, GM_getValue('seguir:' + id) || {});
+  const fset = (id, c) => GM_setValue('seguir:' + id, c);
+  const primed = {};
+  const qName = p => p <= 4 ? p + ['', 'r', 'n', 'r', 't'][p] + ' quart' : (p === 5 ? 'la pròrroga' : (p - 4) + 'a pròrroga');
+  const clock = e => String(e.minute || 0).padStart(2, '0') + ':' + String(e.second || 0).padStart(2, '0');
+  const tname = t => t ? (t.shortName && t.shortName.length > 2 ? t.shortName : t.name) : '';
+  function scoreLine(h, e) {
+    const L = h && h.localTeam, V = h && h.visitorTeam;
+    return `${tname(L) || 'Local'} ${e.localScore ?? '-'} - ${e.visitorScore ?? '-'} ${tname(V) || 'Visitant'}`;
+  }
+  function describe(e, h) {
+    const c = e.eventTypeCode, Q = 'Q' + (e.period > 4 ? 'P' + (e.period - 4) : e.period);
+    const team = h && e.teamUuid ? (e.teamUuid === (h.localTeam || {}).uuid ? tname(h.localTeam) : e.teamUuid === (h.visitorTeam || {}).uuid ? tname(h.visitorTeam) : '') : '';
+    const who = (e.actorName || '').trim();
+    const nm = who ? who + (team ? ' (' + team + ')' : '') : team;
+    if (/^D[123]$/.test(c)) return `+${c[1]} ${nm} · ${Q} ${clock(e)}`;
+    if (c === 'FINPER') return e.period >= 4 && e.localScore !== e.visitorScore ? `Final de ${qName(e.period)} (pot ser el final del partit)` : `Final de ${qName(e.period)}`;
+    if (c === 'INIPER') return `Comença ${qName(e.period)}`;
+    if (c === 'TM') return `Temps mort ${team} · ${Q} ${clock(e)}`;
+    if (c === 'IN' || c === 'OUT') return `${c === 'IN' ? 'Entra' : 'Surt'} ${nm}`;
+    return `Falta ${nm} · ${Q} ${clock(e)}`;
+  }
+  function followEvents(id, fresh, b) {
+    if (id !== curId()) return;
+    // La primera càrrega de cada pàgina només marca el punt de partida
+    if (!primed[id]) { primed[id] = true; return; }
+    const c = fcfg(id);
+    if (!c.on || !fresh.length) return;
+    const h = b.header;
+    const team = e => !h ? '' : e.teamUuid === (h.localTeam || {}).uuid ? 'local' : e.teamUuid === (h.visitorTeam || {}).uuid ? 'visitant' : '';
+    fresh = fresh.slice().sort((x, y) => gt(x) - gt(y));
+    const okTeam = e => c.equip === 'tots' || !team(e) || team(e) === c.equip; // inici/final de quart no tenen equip
+    const hits = fresh.filter(e => TIPUS.some(([k, , f]) => c.tipus[k] && f(e.eventTypeCode || '')) && okTeam(e));
+    if (!hits.length) return;
+    const last = [...fresh].reverse().find(e => e.localScore != null) || hits[hits.length - 1];
+    const title = scoreLine(h, last);
+    const lines = hits.slice(-4).map(e => describe(e, h));
+    if (hits.length > 4) lines.unshift(`(${hits.length} jugades noves)`);
+    notify(id, title, lines.join('\n'));
+  }
+  function notify(id, title, text) {
+    toast(title, text);
+    if (document.visibilityState === 'visible' && document.hasFocus()) return;
+    const c = fcfg(id);
+    try {
+      if (typeof GM_notification === 'function') {
+        GM_notification({ title, text, tag: 'basquet-' + id, silent: !c.so, timeout: 8000, onclick: () => { try { window.focus(); } catch (_) { /* res */ } } });
+        return;
+      }
+    } catch (_) { /* res */ }
+    try {
+      if (window.Notification && Notification.permission === 'granted') {
+        const n = new Notification(title, { body: text, tag: 'basquet-' + id, renotify: true, silent: !c.so });
+        n.onclick = () => { window.focus(); n.close(); };
+      }
+    } catch (_) { /* res */ }
+  }
+  // Avís verd discret a baix a la dreta (dins la pàgina)
+  function toast(title, text) {
+    if (!document.body) return;
+    let box = document.getElementById('seguir-toasts');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'seguir-toasts';
+      box.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'font:12px/1.35 system-ui,sans-serif;color:#fff;background:#1d7a3a;padding:7px 11px;border-radius:6px;opacity:.94;max-width:300px;white-space:pre-line;transition:opacity .6s;box-shadow:0 2px 8px rgba(0,0,0,.2)';
+    el.innerHTML = '<b></b><div></div>';
+    el.firstChild.textContent = title; el.lastChild.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 700); }, 7000);
+  }
+  // Botó i panell per triar què avisar
+  function followUI() {
+    const id = curId();
+    let btn = document.getElementById('seguir-btn');
+    if (!id) { if (btn) btn.remove(); const p = document.getElementById('seguir-panel'); if (p) p.remove(); return; }
+    if (!document.body) return;
+    const c = fcfg(id);
+    if (!btn) {
+      btn = document.createElement('button'); btn.id = 'seguir-btn';
+      btn.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;padding:7px 11px;border:0;border-radius:6px;opacity:.9;cursor:pointer';
+      btn.onclick = () => panel(true);
+      document.body.appendChild(btn);
+    }
+    btn.dataset.id = id;
+    btn.textContent = c.on ? '🔔 Seguint el partit' : '🔔 Seguir el partit';
+    btn.style.background = c.on ? '#1d7a3a' : '#0b0b0b';
+  }
+  function panel(toggle) {
+    const id = curId(); if (!id) return;
+    let p = document.getElementById('seguir-panel');
+    if (p && toggle) { p.remove(); return; }
+    const c = fcfg(id), h = liveHead[id] || (buf[id] && buf[id].header) || (GM_getValue('acta:' + id) || {}).header;
+    if (!p) {
+      p = document.createElement('div'); p.id = 'seguir-panel';
+      p.style.cssText = 'position:fixed;right:14px;bottom:52px;z-index:2147483647;font:12px/1.5 system-ui,sans-serif;color:#111;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);min-width:200px;max-width:260px;max-height:calc(100vh - 70px);overflow-y:auto;box-sizing:border-box;text-align:left';
+      // Dins un shadow root perquè els estils de la web no el desmuntin
+      p.attachShadow({ mode: 'open' });
+      document.body.appendChild(p);
+    }
+    const r = p.shadowRoot;
+    const chk = (k, l, v) => `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k}" ${v ? 'checked' : ''} style="margin:0 6px 0 0;vertical-align:-2px">${l}</label>`;
+    const opt = (v, l) => `<option value="${v}" ${c.equip === v ? 'selected' : ''}>${l}</option>`;
+    const esc = t => String(t || '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    r.innerHTML = `<style>:host{all:initial}*{box-sizing:border-box;font:12px/1.5 system-ui,sans-serif;color:#111}label{display:block;cursor:pointer;margin:0;padding:1px 0}input{width:auto;height:auto;margin:0 6px 0 0;vertical-align:-2px;position:static;opacity:1;appearance:auto}select{display:block;height:auto;padding:2px}</style>`
+      + `<div style="font-weight:600;margin-bottom:4px">Avisar quan hi hagi</div>`
+      + TIPUS.map(([k, l]) => chk(k, l, c.tipus[k])).join('')
+      + `<select data-equip style="margin:6px 0 4px;width:100%;font:inherit">${opt('tots', 'Tots dos equips')}${opt('local', esc(h && h.localTeam ? h.localTeam.name : 'Local'))}${opt('visitant', esc(h && h.visitorTeam ? h.visitorTeam.name : 'Visitant'))}</select>`
+      + chk('_so', 'Amb so', c.so)
+      + `<button data-go style="margin-top:8px;width:100%;font:inherit;color:#fff;background:${c.on ? '#8a3b17' : '#1d7a3a'};border:0;border-radius:5px;padding:6px;cursor:pointer">${c.on ? 'Deixar de seguir' : 'Seguir'}</button>`;
+    const read = () => {
+      const n = fcfg(id);
+      r.querySelectorAll('input[data-k]').forEach(i => { if (i.dataset.k === '_so') n.so = i.checked; else n.tipus[i.dataset.k] = i.checked; });
+      n.equip = r.querySelector('select').value;
+      return n;
+    };
+    r.onchange = () => { fset(id, read()); };
+    r.querySelector('[data-go]').onclick = () => {
+      const n = read(); n.on = !n.on; fset(id, n);
+      p.remove(); followUI();
+      if (n.on) {
+        if (typeof GM_notification !== 'function' && window.Notification && Notification.permission === 'default') Notification.requestPermission();
+        toast('Seguint el partit', 'T\'avisaré encara que estiguis en una altra pestanya. Deixa aquesta oberta.');
+      }
+    };
+  }
+  setInterval(followUI, 1500);
+  // Si la pàgina no torna a demanar la jugada a jugada, es demana la mateixa adreça
+  setInterval(() => {
+    const id = pageId();
+    if (!id || id !== curId() || !fcfg(id).on || !lastReq[id] || Date.now() - (lastPbpAt[id] || 0) < 18000) return;
+    const r = lastReq[id];
+    lastPbpAt[id] = Date.now();
+    try { W.fetch(r.url, Object.assign({}, r.init, { cache: 'no-store' })).catch(() => {}); } catch (_) { /* res */ }
+  }, 20000);
+
+
+  /* ---------- Partits en directe (/estadistica/directe/ID) ---------- */
+  // La Federació dona tot el directe a streaming.optimalwayconsulting.com/fcbq/streaming/match-id/ID
+  // (jugades a "moves", de la més antiga a la més nova). Es llegeix cada 10 s mentre la pàgina és oberta.
+  const liveId = () => { const m = location.pathname.match(/\/estadistica\/directe\/(\d+)/); return m ? m[1] : null; };
+  const curId = () => pageId() || (liveId() ? 'd' + liveId() : null);
+  const LIVE_API = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/match-id/';
+  const liveHead = {}, liveSeen = {};
+  function liveCode(m) {
+    const t = m.move || '', k = m.idMove;
+    let x;
+    if ((x = t.match(/^Cistella de ([123])/i))) return 'D' + x[1];
+    if (k === 92 || k === 93 || k === 94) return 'D' + (k - 91);
+    if (k === 116 || /final de per[ií]ode/i.test(t)) return 'FINPER';
+    if (/inici de per[ií]ode|comen[cç]a/i.test(t)) return 'INIPER';
+    if (k === 113 || /temps mort/i.test(t)) return 'TM';
+    if (k === 112 || /entra al camp/i.test(t)) return 'IN';
+    if (k === 115 || /surt del camp/i.test(t)) return 'OUT';
+    if (m.foulNumber != null || /falta|personal|t[eè]cnica|antiesportiva|desqualificant/i.test(t)) return 'P';
+    return 'X' + (k || '');
+  }
+  function liveData(mid, j) {
+    if (!j || !Array.isArray(j.moves) || String(j.idMatchIntern) !== String(mid)) return;
+    const id = 'd' + mid, T = {};
+    for (const t of j.teams || []) T[t.teamIdIntern] = { uuid: String(t.teamIdIntern), name: t.name, shortName: t.shortName };
+    const h = liveHead[id] = { localTeam: T[j.localId] || { uuid: String(j.localId), name: 'Local' }, visitorTeam: T[j.visitId] || { uuid: String(j.visitId), name: 'Visitant' } };
+    const seen = liveSeen[id] || (liveSeen[id] = new Set());
+    const fresh = [];
+    for (const m of j.moves) {
+      const key = m.eventUuid || [m.idMove, m.period, m.min, m.sec, m.idTeam, m.actorId, m.actorName, m.score, m.timestamp].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const sc = String(m.score || '').split('-');
+      fresh.push({ eventTypeCode: liveCode(m), period: m.period, minute: m.min, second: m.sec, teamUuid: m.idTeam ? String(m.idTeam) : '',
+        actorName: m.actorName, localScore: sc.length === 2 ? +sc[0] : null, visitorScore: sc.length === 2 ? +sc[1] : null });
+    }
+    followEvents(id, fresh, { header: h });
+  }
+  let livePolling = false;
+  async function livePoll() {
+    const mid = liveId();
+    if (!mid || livePolling) return;
+    livePolling = true;
+    try {
+      const r = await fetch(LIVE_API + mid + '?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) liveData(mid, await r.json());
+    } catch (_) { /* es torna a provar */ }
+    livePolling = false;
+  }
+  setInterval(livePoll, 10000);
+  onReady(livePoll);
+
+  // Indicador discret a la pàgina del partit
+  function badge(n, complete, hasHeader, empty) {
+    const run = () => {
+      let el = document.getElementById('visor-acta-badge');
+      if (!el) {
+        el = document.createElement('div'); el.id = 'visor-acta-badge';
+        el.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;background:#0b0b0b;color:#fff;padding:7px 11px;border-radius:6px;opacity:.88;max-width:300px';
+        document.body.appendChild(el);
+      }
+      el.textContent = empty ? 'Encara no s\'ha rebut l\'acta: recarrega la pàgina'
+        : complete && hasHeader ? `Acta desada per al visor · ${n} accions`
+        : !complete ? `Acta desada en part (${n} accions). Recarrega la pàgina per completar-la.`
+        : `Acta desada (${n} accions). Falta la capçalera del partit: recarrega la pàgina.`;
+      el.style.background = complete && hasHeader ? '#0b0b0b' : '#8a3b17';
+    };
+    if (document.body) run(); else document.addEventListener('DOMContentLoaded', run);
+  }
+  /* ================= Cercador de grup i de jugador/a ================= */
+  // A "Resultats d'altres temporades": cerca el grup d'un equip, cerca global de jugadors/es (amb fitxa)
+  // i club (rànquings, equips i rècords). Abans era l'script "FCBQ – Cercador..." (7.7): ara viu aquí.
+  function cercador() {
+  if (document.getElementById('bq-tools')) return;   // ja hi és (script antic encara actiu)
+  // Si l'script antic també està actiu, surten les eines dues vegades: s'avisa
+  setTimeout(() => {
+    if (document.querySelectorAll('#bq-tools').length > 1) toast('Cercador repetit', "Desactiva l'script antic «FCBQ – Cercador de grup...» a Tampermonkey: ara ja és dins d'aquest.");
+  }, 5000);
+
+  const BASE = location.origin;
+  const CONCURRENCY = 2;     // peticions simultànies (baix per no disparar el captcha)
+  const DELAY_MS = 300;      // pausa entre peticions de cada fil
+  const TERRITORIALS = { '1': 'Catalunya', '2': 'Barcelona', '3': 'Girona', '4': 'Lleida', '5': 'Tarragona', '7': 'Tot Bàsquet' };
+
+  const cache = new Map();   // url del grup -> textos de la pàgina (per no tornar-los a baixar)
+  let running = false;
+  let stopFlag = false;
+
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const norm = (s) => s
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[.'’`´·]/g, '')
+    .replace(/[^a-z0-9ñç]+/g, ' ')
+    .trim();
+
+  // ---------- UI: contenidor d'eines desplegables ----------
+  const css = document.createElement('style');
+  css.textContent = `
+    #bq-tools{clear:both;padding-top:18px}
+    #bq-tools details{margin:0 0 12px;border:2px solid #1f4c78;border-radius:6px;background:#f4f7fb;font-size:14px}
+    #bq-tools summary{cursor:pointer;padding:10px 16px;font-weight:700;color:#1f4c78;list-style:none;user-select:none}
+    #bq-tools summary::-webkit-details-marker{display:none}
+    #bq-tools summary::before{content:'\\25B8  '}
+    #bq-tools details[open] summary::before{content:'\\25BE  '}
+    #bq-tools .bq-body{padding:0 16px 16px}
+    #bq-tools .bq-help{color:#555;margin-bottom:10px;font-size:12px}
+    #bq-tools .bq-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+    #bq-tools .bq-row select,#bq-tools .bq-row input{flex:1;min-width:120px}
+    #bq-tools table{width:100%;margin-top:10px;border-collapse:collapse;font-size:13px}
+    #bq-tools th{background:#1f4c78;color:#fff;padding:6px;text-align:left}
+    #bq-tools td{padding:6px;border-bottom:1px solid #ccd;vertical-align:top}
+    #bq-tools .bq-status{margin-top:10px;color:#1f4c78;font-size:13px}
+    #bq-tools .num{text-align:right;white-space:nowrap}`;
+  document.head.appendChild(css);
+
+  const tools = document.createElement('div');
+  tools.id = 'bq-tools';
+  const box = document.querySelector('.box-search-advance');
+  (box ? box.parentNode : document.body).appendChild(tools);
+
+  // Crea una eina plegable; recorda si estava oberta
+  function makeTool(id, title, html) {
+    const d = document.createElement('details');
+    d.id = id;
+    try { d.open = localStorage.getItem('bq-open-' + id) === '1'; } catch (e) { /* res */ }
+    d.innerHTML = `<summary>${title}</summary><div class="bq-body">${html}</div>`;
+    d.addEventListener('toggle', () => { try { localStorage.setItem('bq-open-' + id, d.open ? '1' : '0'); } catch (e) { /* res */ } });
+    tools.appendChild(d);
+    return d;
+  }
+
+  makeTool('bq-tool-grup', "Cerca el grup d'un equip", `
+    <div class="bq-help">Tria Temporada i Sexe al formulari de dalt. Territorial i Categoria són opcionals (si no els tries, es revisen tots).</div>
+    <div class="bq-row">
+      <input id="bqf-q" type="text" placeholder="Nom de l'equip o club (ex: claret)" class="form-control input-sm">
+      <button id="bqf-go" type="button" class="btn btn-default btn-sm">Cerca grup</button>
+      <button id="bqf-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
+    </div>
+    <div id="bqf-status" class="bq-status"></div>
+    <table id="bqf-res" style="display:none">
+      <thead><tr><th>Categoria</th><th>Grup</th><th>Coincidència</th></tr></thead>
+      <tbody></tbody>
+    </table>`);
+
+  const qInput = $('bqf-q');
+  const statusEl = $('bqf-status');
+  const resTable = $('bqf-res');
+  const resBody = resTable.querySelector('tbody');
+  const setStatus = (html) => { statusEl.innerHTML = html; };
+
+  qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  $('bqf-go').addEventListener('click', run);
+  $('bqf-stop').addEventListener('click', () => { stopFlag = true; });
+
+  function addRow(g, hits) {
+    resTable.style.display = '';
+    const tr = document.createElement('tr');
+    tr.style.borderBottom = '1px solid #ccd';
+    tr.innerHTML = `
+      <td style="padding:6px">${esc(g.cat)}${g.terr ? ` <span style="color:#888">(${esc(g.terr)})</span>` : ''}</td>
+      <td style="padding:6px"><a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.group)}</a></td>
+      <td style="padding:6px">${hits.map(esc).join('<br>')}</td>`;
+    resBody.appendChild(tr);
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  // ---------- Dades ----------
+  async function getOptions(url) {
+    NET.req++;
+    const r = await fetchT(url, { credentials: 'same-origin' });
+    const html = await r.text();
+    if (/recaptcha\/verifica-v2|Verificaci[oó] de seguretat/i.test(html)) throw new CaptchaError(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return [...doc.querySelectorAll('option')]
+      .filter((o) => o.value && o.value !== '0')
+      .map((o) => ({ value: o.value, label: o.textContent.trim() }));
+  }
+
+  class CaptchaError extends Error {}
+
+  async function groupTexts(url) {
+    if (cache.has(url)) return { texts: cache.get(url), cached: true };
+    const r = await fetch(url, { credentials: 'same-origin' });
+    const html = await r.text();
+    if (/recaptcha\/verifica-v2|Verificaci[oó] de seguretat/i.test(html) || r.status === 403 || r.status === 429) {
+      throw new CaptchaError(url);
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script,style,noscript,nav,header,footer,.navbar,select').forEach((n) => n.remove());
+    const seen = new Set();
+    const texts = [];
+    const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const raw = walker.currentNode.nodeValue.replace(/\s+/g, ' ').trim();
+      if (raw.length < 2 || raw.length > 120 || seen.has(raw)) continue;
+      seen.add(raw);
+      texts.push({ raw, n: ' ' + norm(raw) + ' ' });
+    }
+    cache.set(url, texts);
+    return { texts, cached: false };
+  }
+
+  function matches(n, tokens) {
+    // tokens curts (ex: "a", "b") han de ser paraula sencera; els llargs, subcadena
+    return tokens.every((t) => (t.length <= 2 ? n.includes(' ' + t + ' ') : n.includes(t)));
+  }
+
+  async function pool(items, fn, conc = CONCURRENCY) {
+    let i = 0;
+    const worker = async () => {
+      while (!stopFlag && i < items.length) {
+        const item = items[i++];
+        const slow = await fn(item);
+        if (slow) await sleep(DELAY_MS);
+      }
+    };
+    await Promise.all(Array.from({ length: conc }, worker));
+  }
+
+  // ---------- Cerca ----------
+  async function run() {
+    if (running) return;
+    const temporada = $('temporada')?.value;
+    const genere = $('genere')?.value;
+    const territorial = $('territorial')?.value;
+    const catSel = $('categoria');
+    const categoria = catSel?.value;
+    const tokens = norm(qInput.value).split(' ').filter(Boolean);
+
+    if (!temporada || temporada === '0' || !genere) return setStatus('Tria com a mínim Temporada i Sexe.');
+    if (!tokens.length) return setStatus("Escriu el nom de l'equip o del club.");
+
+    running = true; stopFlag = false;
+    $('bqf-stop').style.display = '';
+    resBody.innerHTML = ''; resTable.style.display = 'none';
+
+    try {
+      const terrs = territorial && territorial !== '0' ? [territorial] : Object.keys(TERRITORIALS);
+      const oneTerr = terrs.length === 1;
+
+      // 1) Categories
+      let cats = [];
+      if (oneTerr && categoria && categoria !== '0') {
+        cats.push({ t: terrs[0], value: categoria, label: catSel.options[catSel.selectedIndex].textContent.trim() });
+      } else {
+        setStatus('Carregant categories…');
+        await pool(terrs, async (t) => {
+          const opts = await getOptions(`${BASE}/ajax/combo_categories2/${genere}/${t}/${temporada}`);
+          opts.forEach((o) => cats.push({ t, value: o.value, label: o.label }));
+          return true;
+        });
+      }
+
+      // 2) Grups
+      setStatus(`Carregant grups de ${cats.length} categories…`);
+      const groups = [];
+      const seenUrls = new Set();
+      await pool(cats, async (c) => {
+        const opts = await getOptions(`${BASE}/ajax/combo_competicions_ant2/${c.value}/${genere}/${c.t}/${temporada}`);
+        opts.forEach((o) => {
+          if (seenUrls.has(o.value)) return;
+          seenUrls.add(o.value);
+          groups.push({ url: o.value, group: o.label, cat: c.label, terr: oneTerr ? '' : TERRITORIALS[c.t] });
+        });
+        return true;
+      });
+      if (stopFlag) { setStatus('Aturat.'); return; }
+
+      // 3) Revisar grups
+      let done = 0, found = 0, errors = 0, captchaUrl = null;
+      const progress = () => setStatus(`Revisats ${done}/${groups.length} grups · trobats ${found}` + (errors ? ` · errors ${errors}` : ''));
+      progress();
+
+      await pool(groups, async (g) => {
+        try {
+          const { texts, cached } = await groupTexts(g.url);
+          const hits = [...new Set(texts.filter((x) => matches(x.n, tokens)).map((x) => x.raw))];
+          if (hits.length) { found++; addRow(g, hits.slice(0, 6)); }
+          done++; progress();
+          return !cached;
+        } catch (e) {
+          if (e instanceof CaptchaError) { captchaUrl = g.url; stopFlag = true; }
+          else { errors++; done++; progress(); }
+          return true;
+        }
+      });
+
+      if (captchaUrl) {
+        setStatus(`La federació demana verificació. <a href="${esc(captchaUrl)}" target="_blank">Obre aquest grup</a>, ` +
+          `fes el captcha i torna a prémer "Cerca grup" (els ${cache.size} grups ja revisats no es tornen a baixar). ` +
+          `Trobats fins ara: ${found}.`);
+      } else if (stopFlag) {
+        setStatus(`Aturat. Revisats ${done}/${groups.length} · trobats ${found}.`);
+      } else {
+        setStatus(`Fet. ${groups.length} grups revisats · ${found ? `trobat en ${found}` : 'cap coincidència'}` + (errors ? ` · ${errors} errors` : '') + '.');
+      }
+    } catch (e) {
+      if (e instanceof CaptchaError) setStatus(`La federació demana verificació. <a href="${esc(e.message)}" target="_blank">Obre la pàgina</a>, fes el captcha i torna a cercar.`);
+      else setStatus('Error: ' + esc(e.message));
+    } finally {
+      running = false;
+      $('bqf-stop').style.display = 'none';
+    }
+  }
+
+  // =====================================================================
+  //  MOTOR COMÚ (jugador/a i rànquing de club)
+  //  Fa servir l'API d'estadístiques (la mateixa que pinta els TOP20 de la web):
+  //  per cada grup demana el rànquing complet (totes les jugadores amb estadística
+  //  digital, amb equip i id d'equip). Tot es guarda a IndexedDB: les temporades
+  //  passades no caduquen, la temporada actual es refresca cada 12 h.
+  // =====================================================================
+  const MSSTATS = 'https://msstats.optimalwayconsulting.com/v1/fcbq';
+  const FIRST_STATS_SEASON = 2019;            // abans no hi ha estadística digital
+  const API_CONC = 2;   // 2 grups alhora (per tenir el següent a punt), però a l'API només hi va una petició cada vegada
+  const TTL_CURRENT = 7 * 24 * 3600 * 1000;   // la temporada actual es refresca un cop per setmana (en segon pla, d'una en una)
+  const SEASONS = [...document.querySelectorAll('#temporada option')]
+    .map((o) => parseInt(o.value, 10)).filter((v) => v >= FIRST_STATS_SEASON).sort((a, b) => b - a);
+  const CURRENT = SEASONS[0];
+  const seasonLabel = (s) => `${s}-${String(s + 1).slice(2)}`;
+  const fmt1 = (x) => x.toFixed(1).replace('.', ',');
+
+  const YOUTH = / sots | u\d\d | junior | cadet | infantil | pre infantil |preinfantil|mini|escol/;
+  const AGES = {
+    // Sènior: també "Segona Categoria", "Primera Catalana", "Copa Catalunya"... (no porten la paraula "sènior")
+    senior: { label: 'Sènior', test: (c) => / senior | categoria | catalana | copa | lliga | territorial /.test(c) && !YOUTH.test(c) },
+    sots: { label: 'Sots-20/22/25', test: (c) => / sots | u2\d /.test(c) },
+    junior: { label: 'Júnior', test: (c) => / junior /.test(c) },
+    cadet: { label: 'Cadet', test: (c) => / cadet /.test(c) },
+    infantil: { label: 'Infantil', test: (c) => / infantil /.test(c) && !/ pre infantil |preinfantil/.test(c) },
+    preinfantil: { label: 'Pre-infantil', test: (c) => / pre infantil |preinfantil/.test(c) },
+  };
+  const NO_STATS = (c) => /mini|escol/.test(c);
+  // Ordre d'edat de les categories (per revisar primer les més probables d'una persona ja trobada)
+  const AGE_RANK = ['preinfantil', 'infantil', 'cadet', 'junior', 'sots', 'senior'];
+  const ageIdx = (cat) => { const n = ' ' + norm(cat || '') + ' '; const i = AGE_RANK.findIndex((k) => AGES[k].test(n)); return i < 0 ? null : i; }; // Mini/Pre-mini no tenen estadística: ni s'hi pregunta
+
+  // Fila de filtres comuna (temporada, sexe, edat, territorial)
+  const sel = (id, opts) => `<select id="${id}" class="form-control input-sm">${opts}</select>`;
+  const seasonSel = (p) => sel(p + '-season', '<option value="">Totes les temporades</option>' + SEASONS.map((s) => `<option value="${s}">${seasonLabel(s)}</option>`).join(''));
+  const sexSel = (p) => sel(p + '-sex', '<option value="">Tots dos sexes</option><option value="F">Femení</option><option value="M">Masculí</option>');
+  const ageSel = (p) => sel(p + '-age', '<option value="">Totes les edats</option>' + Object.entries(AGES).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join(''));
+  const terrSel = (p) => sel(p + '-terr', '<option value="">Tots els territorials</option>' + Object.entries(TERRITORIALS).map(([k, t]) => `<option value="${k}">${t}</option>`).join(''));
+  const filtersHTML = (p) => seasonSel(p) + sexSel(p) + ageSel(p) + terrSel(p);
+  const readFilters = (p) => ({
+    seasons: $(p + '-season').value ? [parseInt($(p + '-season').value, 10)] : SEASONS,
+    sexes: $(p + '-sex').value ? [$(p + '-sex').value] : ['F', 'M'],
+    age: AGES[$(p + '-age').value],
+    terrs: $(p + '-terr').value ? [$(p + '-terr').value] : Object.keys(TERRITORIALS),
+  });
+
+  // ---------- Memòria cau (memòria + IndexedDB) ----------
+  const mem = new Map();
+  const idb = (() => {
+    let dbp;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('fcbq-cercador', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction('kv', mode);
+        const req = fn(t.objectStore('kv'));
+        t.oncomplete = () => res(req && req.result);
+        t.onerror = () => rej(t.error);
+      });
+    };
+    return {
+      get: (k) => tx('readonly', (s) => s.get(k)),
+      set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
+      clear: () => tx('readwrite', (s) => s.clear()),
+      // Esborra les claus que comencen per un prefix
+      delPrefix: (p) => tx('readwrite', (s) => s.delete(IDBKeyRange.bound(p, p + '\uffff'))),
+    };
+  })();
+  // Neteja única de la memòria cau antiga (rànquings sense minuts, substituïts per "pl2:")
+  try {
+    if (!localStorage.getItem('bq-clean-pl1')) {
+      idb.delPrefix('pl:').then(() => localStorage.setItem('bq-clean-pl1', '1')).catch(() => {});
+    }
+    if (!localStorage.getItem('bq-clean-ev1')) {
+      idb.delPrefix('ev:').then(() => localStorage.setItem('bq-clean-ev1', '1')).catch(() => {});
+    }
+  } catch (e) { /* res */ }
+
+  let cacheHits = 0;
+  // Memòria cau "ràpida": si hi ha dades guardades es retornen a l'instant, encara que siguin d'ahir.
+  // Les de la temporada actual que hagin caducat s'actualitzen en segon pla (la propera cerca ja les tindrà noves).
+  // Una sola actualització en segon pla alhora i només quan no hi ha cap cerca en marxa (abans se'n
+  // disparaven centenars de cop i competien amb la cerca: el servidor tallava).
+  const refreshing = new Set();
+  const refreshQ = [];
+  let refreshBusy = false;
+  function refreshLater(key, loader) {
+    if (refreshing.has(key)) return;
+    refreshing.add(key);
+    refreshQ.push([key, loader]);
+    pumpRefresh();
+  }
+  async function pumpRefresh() {
+    if (refreshBusy) return;
+    refreshBusy = true;
+    try {
+      while (refreshQ.length) {
+        while (running) await sleep(2000);
+        const [key, loader] = refreshQ.shift();
+        try {
+          const d = await loader();
+          mem.set(key, d); memT.set(key, Date.now());
+          try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
+        } catch (e) { /* ja es tornarà a provar */ }
+        refreshing.delete(key);
+        await sleep(500);
+      }
+    } finally { refreshBusy = false; }
+  }
+  const memT = new Map();   // quan es va desar cada clau que és a memòria
+  async function cached(key, season, loader) {
+    const stale = (t) => season >= CURRENT && Date.now() - t >= TTL_CURRENT;
+    if (mem.has(key)) {
+      cacheHits++;
+      if (stale(memT.get(key) || 0)) refreshLater(key, loader);
+      return mem.get(key);
+    }
+    let v = null;
+    try { v = await idb.get(key); } catch (e) { /* sense IndexedDB: només memòria */ }
+    if (v) {
+      mem.set(key, v.d); memT.set(key, v.t); cacheHits++;
+      if (stale(v.t)) refreshLater(key, loader);
+      return v.d;
+    }
+    const d = await loader();                       // si falla, no es desa res
+    mem.set(key, d); memT.set(key, Date.now());
+    try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
+    return d;
+  }
+
+  // ---------- Xarxa ----------
+  let token = null;
+  // El 18/11/2026 la federació va retirar l'API antiga (respon 410). Les temporades passades només
+  // es poden consultar si són a la memòria cau; la temporada actual es llegeix de l'API nova.
+  let oldApiGone = false;
+  class GoneError extends Error {}
+  const ESB = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
+  // Estat de la xarxa, per ensenyar en directe què està fent la cerca
+  const NET = { req: 0, fail: 0 };
+  // fetch amb temps màxim: si el servidor no respon, la cerca no es queda penjada
+  async function fetchT(url, opts = {}, ms = 20000) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try { return await fetch(url, { ...opts, signal: ac.signal }); }
+    finally { clearTimeout(t); }
+  }
+  // Sense accés (jwt) no té sentit continuar: s'atura la cerca i es diu per què
+  class TokenError extends Error {}
+  let tokenP = null;
+  function getToken() {
+    // Una sola petició de jwt encara que n'hi hagi diverses esperant (com fa la web)
+    if (!tokenP) {
+      tokenP = (async () => {
+        for (let i = 0; i < 3; i++) {
+          try {
+            const r = await fetchT('/jwt.php', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }, 15000);
+            if (r.status === 200) { const j = await r.json(); if (j.token) return (token = j.token); }
+          } catch (e) { /* torna-hi */ }
+          await sleep(1000 * (i + 1));
+        }
+        throw new TokenError("no s'ha pogut obtenir l'accés a les estadístiques. Recarrega la pàgina (si surt el captcha, fes-lo) i torna a cercar.");
+      })().finally(() => { tokenP = null; });
+    }
+    return tokenP;
+  }
+
+  // Com una persona: poques peticions a l'API alhora i una pausa curta entre peticions.
+  // Amb 6 alhora el servidor tallava 1 de cada 4 (ERR_EMPTY_RESPONSE) i acabava negant l'accés.
+  // Si encara talla, totes s'esperen (cada cop més si continua tallant).
+  // Es comença amb 2 alhora; al primer tall, una sola per a la resta de la sessió.
+  let pauseUntil = 0, strikes = 0, inflight = 0, lastStart = 0, MAX_INFLIGHT = 2;
+  const GAP_MS = 250;
+  async function apiGet(url) {
+    for (let i = 0; i < 6; i++) {
+      if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
+      while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
+        await sleep(Math.min(1000, Math.max(30, pauseUntil - Date.now(), GAP_MS - (Date.now() - lastStart))));
+      }
+      inflight++; lastStart = Date.now();
+      let netFail = false;
+      try {
+        NET.req++;
+        const r = await fetchT(url, { headers: { Authorization: 'Bearer ' + token } });
+        if (r.status === 401) { token = null; continue; }
+        if (r.status === 410) throw new GoneError('gone');   // servei retirat
+        // 404/500: sense estadística. 403: la federació no en deixa veure les dades. No es reintenta:
+        // es respon "buit" i així queda guardat a la memòria cau i no es torna a demanar a cada cerca.
+        if (r.status === 500 || r.status === 404 || r.status === 403) { strikes = Math.max(0, strikes - 1); return null; }
+        if (r.status === 429) netFail = true;
+        else if (r.ok) { const j = await r.json(); strikes = Math.max(0, strikes - 1); return j; }
+        else netFail = true;
+      } catch (e) { if (e instanceof GoneError) throw e; netFail = true; }
+      finally { inflight--; }
+      if (netFail) {
+        NET.fail++;
+        MAX_INFLIGHT = 1;
+        strikes = Math.min(strikes + 1, 8);
+        pauseUntil = Math.max(pauseUntil, Date.now() + 1500 * strikes);   // el servidor talla: frenem tots
+      }
+    }
+    throw new Error('API');
+  }
+
+  // ESB de la federació (públic): respon JSON codificat en base64
+  async function esbGet(path) {
+    for (let i = 0; i < 3; i++) {
+      try {
+        NET.req++;
+        const r = await fetchT(`${ESB}/${path}`);
+        if (r.ok) {
+          const txt = (await r.text()).trim();
+          let j;
+          if (txt.startsWith('{')) j = JSON.parse(txt);
+          else {
+            const bin = atob(txt);
+            const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+            j = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+          }
+          return j && j.result === 'OK' ? j.messageData : null;
+        }
+      } catch (e) { /* torna-hi */ }
+      NET.fail++;
+      await sleep(700 * (i + 1));
+    }
+    throw new Error('ESB');
+  }
+
+  async function optionsRetry(url) {
+    for (let i = 0; i < 3; i++) {
+      try { return await getOptions(url); } catch (e) { if (e instanceof CaptchaError) throw e; await sleep(800 * (i + 1)); }
+    }
+    throw new Error('combo');
+  }
+
+  const loadCategories = (season, sex, terr) =>
+    cached(`cat:${season}/${sex}/${terr}`, season, () => optionsRetry(`${BASE}/ajax/combo_categories2/${sex}/${terr}/${season}`));
+
+  const loadGroups = (season, sex, terr, cat) =>
+    cached(`grp:${season}/${sex}/${terr}/${cat}`, season, async () =>
+      (await optionsRetry(`${BASE}/ajax/combo_competicions_ant2/${cat}/${sex}/${terr}/${season}`))
+        .map((o) => ({ id: (o.value.match(/resultats\/(\d+)/) || [])[1], url: o.value, label: o.label }))
+        .filter((g) => g.id));
+
+  // API nova (des del 25/11/2026 també per a temporades passades, des de 2019-20).
+  // ESB (públic) -> uuid del grup; estadístiques del grup -> uuid de cada equip.
+  const loadGroupTeams = (season, groupId) =>
+    cached(`gt:${groupId}`, season, async () => {
+      const md = await esbGet(`FCBQWeb/resultats/${groupId}`);
+      const groupUuid = md && md.group && md.group.groupUuid;
+      if (!groupUuid) return { groupUuid: null, teams: [] };
+      const gs = await apiGet(`${MSSTATS}/groups/${groupUuid}/stats`);
+      // Es guarden també els equips sense uuid (n'hi ha a 2019-20): se'n recuperen les jugadores per una altra via
+      return { groupUuid, teams: ((gs && gs.teams) || []).filter((t) => t && (t.uuid || t.name)).map((t) => [t.uuid || null, t.name || '']) };
+    });
+
+  // Plantilles de tots els equips d'un grup. Mateix format que l'antic, amb l'uuid de l'equip com a id:
+  // teams[id] = [nom, club, uuidEquip], p = [nom, uuid, id, PJ, punts, minuts],
+  // games[id] = [[data, rival, punts a favor, punts en contra], ...] per als rècords d'equip.
+  // Plantilla d'un equip. Les xifres de l'API nova són de tota la temporada de l'equip, i un mateix equip
+  // surt a diversos grups (fase prèvia, fase final...): es demana un sol cop per sessió.
+  const TEAM_ROSTER = new Map();   // uuid -> Promise<{ team, p, games } | null>
+  function teamRoster(uuid, name) {
+    if (!TEAM_ROSTER.has(uuid)) {
+      const pr = apiGet(`${MSSTATS}/teams/${uuid}/stats`).then((ts) => {
+        if (!ts) return null;
+        const club = (ts.header && ts.header.club && ts.header.club.name) || '';
+        const p = (ts.roster || []).map((x) => {
+          const acc = (x.totals && x.totals.accumulated) || {};
+          const sec = (x.totals && x.totals.computed && x.totals.computed.seconds) || 0;
+          return [x.name || '', x.uuid, uuid, x.gamesPlayed || 0, acc.pts || 0, Math.round(sec / 60)];
+        });
+        const games = (ts.games || []).filter((g) => g.teamPoints != null && g.opponentPoints != null)
+          .map((g) => [g.date || '', (g.opponent && g.opponent.name) || '', g.teamPoints, g.opponentPoints]);
+        return { team: [(ts.header && ts.header.team && ts.header.team.name) || name, club, uuid], p, games };
+      });
+      pr.catch(() => TEAM_ROSTER.delete(uuid));   // si falla, es podrà tornar a demanar
+      TEAM_ROSTER.set(uuid, pr);
+    }
+    return TEAM_ROSTER.get(uuid);
+  }
+
+  // Plantilles de tots els equips d'un grup. Mateix format que l'antic, amb l'uuid de l'equip com a id:
+  // teams[id] = [nom, club, uuidEquip], p = [nom, uuid, id, PJ, punts, minuts],
+  // games[id] = [[data, rival, punts a favor, punts en contra], ...] per als rècords d'equip.
+  const loadPlayersNew = (season, groupId) =>
+    cached(`pn2:${groupId}`, season, async () => {
+      const gt = await loadGroupTeams(season, groupId);
+      const teams = {}, p = [], games = {};
+      const list = gt.teams.filter(([uuid]) => uuid && uuid !== 'null');
+      let i = 0, ok = 0, empty = 0;
+      await Promise.all([0, 1].map(async () => {   // 2 equips alhora per grup (el servidor talla si n'hi ha massa)
+        while (i < list.length) {
+          // Grup sense estadística pública: si els 4 primers equips no en tenen, no es pregunta per la resta
+          if (!ok && empty >= 4) break;
+          const [uuid, name] = list[i++];
+          const r = await teamRoster(uuid, name);
+          if (!r) { empty++; continue; }
+          ok++;
+          teams[uuid] = r.team;
+          p.push(...r.p);
+          games[uuid] = r.games;
+        }
+      }));
+      return { teams, p, games, groupUuid: gt.groupUuid };
+    });
+
+  // Uuid de cada equip (per als enllaços a les pàgines noves i per a les dades partit a partit)
+  const TEAM_UUID = new Map();
+  // Dades de l'API nova: l'id de l'equip és un uuid i les xifres ja són de TOTA la temporada de l'equip
+  // (no només d'aquell grup). Si un equip surt a diversos grups (fases), no s'han de sumar.
+  const isSeasonTotal = (teamId) => typeof teamId === 'string' && teamId.includes('-');
+  async function peekCache(key) {
+    if (mem.has(key)) return mem.get(key);
+    try { const v = await idb.get(key); if (v) { mem.set(key, v.d); return v.d; } } catch (e) { /* res */ }
+    return null;
+  }
+  // Temporades passades: si ja hi ha la versió antiga a la memòria cau, es fa servir (és instantània i
+  // porta valoració); si no, API nova. Temporada actual: sempre API nova.
+  async function loadPlayers(season, groupId) {
+    let d = season < CURRENT ? await peekCache(`pl2:${groupId}`) : null;
+    if (d) cacheHits++;
+    else d = await fillMissingTeams(season, groupId, await loadPlayersNew(season, groupId));
+    Object.entries(d.teams || {}).forEach(([id, t]) => {
+      if (t[2]) TEAM_UUID.set(String(id), t[2]);
+      if (t[1] && t[0]) TEAM_CLUB.set(norm(t[0]), t[1]);
+    });
+    return d;
+  }
+
+  // Equips que l'API no dona per la via normal (uuid buit o fitxa d'equip inexistent; sobretot a 2019-20).
+  // Les seves jugadores surten al rànquing del grup, però aquest només torna 50 files per consulta i no té
+  // paginació: es combinen ordenacions i llindars de partits fins a tenir-les totes (o gairebé totes).
+  const TEAM_CLUB = new Map();   // nom d'equip normalitzat -> club (après d'altres temporades/grups)
+  const FB_QUERIES = (() => {
+    const out = [];
+    for (const s of ['gamesPlayed', 'pts', 'minutes', 'fc', 't3m', 'ftm', 't2m', 'fta', 't3a', 't2a'])
+      for (const x of [0, 25, 50, 75]) for (const d of ['asc', 'desc']) out.push(`minTeamGamesPct=${x}&sort=${s}&dir=${d}`);
+    return out;
+  })();
+  async function fillMissingTeams(season, groupId, d) {
+    if (!d || d.fb) return d;
+    const gt = await loadGroupTeams(season, groupId);
+    const haveNames = new Set(Object.values(d.teams || {}).map((t) => norm(t[0] || '')));
+    const missing = new Set(gt.teams.filter(([u, n]) => !(u && d.teams && d.teams[u]) && !haveNames.has(norm(n))).map(([, n]) => norm(n)));
+    let nd = { ...d, fb: 1 };
+    if (missing.size && gt.groupUuid) {
+      const rows = new Map(), seenAll = new Set();
+      let total = Infinity, idle = 0;
+      for (const q of FB_QUERIES) {
+        if (seenAll.size >= total || idle >= 12) break;
+        const j = await apiGet(`${MSSTATS}/groups/${gt.groupUuid}/stats/players?limit=50&mode=total&${q}`);
+        if (!j || !j.rows) { if (q === FB_QUERIES[0]) break; idle++; continue; }
+        if (q.startsWith('minTeamGamesPct=0&')) total = Math.min(total, j.totalEligible || Infinity);
+        let fresh = 0;
+        j.rows.forEach((x) => {
+          const tn = (x.team && x.team.name) || '';
+          if (!missing.has(norm(tn))) return;
+          const k = x.uuid + '|' + norm(tn);
+          if (!rows.has(k)) { rows.set(k, x); fresh++; }
+        });
+        // comptador global per saber quan ja les tenim totes
+        j.rows.forEach((x) => seenAll.add(x.uuid + '|' + norm((x.team && x.team.name) || '')));
+        idle = fresh ? 0 : idle + 1;
+      }
+      const teams = { ...(d.teams || {}) }, p = [...(d.p || [])];
+      for (const x of rows.values()) {
+        const tn = (x.team && x.team.name) || '';
+        const id = `x${groupId}_${norm(tn).replace(/[^a-z0-9]+/g, '_')}`;   // sense guió: totals del grup, no de temporada
+        if (!teams[id]) teams[id] = [tn, '', null];
+        p.push([x.name || '', x.uuid, id, x.gamesPlayed || 0, (x.values && x.values.pts) || 0, Math.round(x.minutes || 0)]);
+      }
+      nd = { ...nd, teams, p };
+    }
+    const key = `pn2:${groupId}`;
+    mem.set(key, nd);
+    try { await idb.set(key, { t: memT.get(key) || Date.now(), d: nd }); } catch (e) { /* res */ }
+    return nd;
+  }
+  // Per a les files que vénen de la memòria cau antiga (id d'equip numèric): busca l'uuid per nom dins el grup
+  async function ensureTeamUuid(season, groupId, teamId, teamName) {
+    if (!groupId || TEAM_UUID.has(String(teamId))) return TEAM_UUID.get(String(teamId));
+    try {
+      const gt = await loadGroupTeams(season, groupId);
+      const n = norm(teamName || '');
+      const hit = gt.teams.find(([, name]) => norm(name) === n);
+      if (hit && hit[0] && hit[0] !== 'null') TEAM_UUID.set(String(teamId), hit[0]);
+    } catch (e) { /* res */ }
+    return TEAM_UUID.get(String(teamId));
+  }
+
+  // Recorre tots els grups que compleixen els filtres, de la temporada més recent a la més antiga.
+  // onGroup(g, dades) es crida per cada grup; say(stats, prefix) per informar del progrés
+  // (cada segon, encara que no hagi acabat cap grup: així sempre es veu que la cerca avança).
+  // rank(g) opcional: com més baix, abans es revisa el grup (es torna a calcular a cada grup)
+  async function scanGroups(f, onGroup, say, rank) {
+    const st = { done: 0, total: 0, errors: 0, t0: Date.now(), si: 0, ns: f.seasons.length, sdone: 0, stotal: 0,
+      req0: NET.req, fail0: NET.fail, phase: '' };
+    const seenGroups = new Set();
+    let lastSay = 0;
+    const tick = (force) => { if (force || Date.now() - lastSay > 250) { lastSay = Date.now(); say(st, st.phase); } };
+    const timer = setInterval(() => tick(true), 1000);
+    const stopWith = (e) => {
+      if (e instanceof TokenError) { st.fatal = e.message; stopFlag = true; return true; }
+      if (e instanceof CaptchaError) { st.captcha = e.message; stopFlag = true; return true; }
+      return false;
+    };
+
+    // Llista de grups d'una temporada (desplegables de la web; queden a la memòria cau)
+    const prepare = async (season) => {
+      const lab = seasonLabel(season);
+      const combos = [];
+      for (const sex of f.sexes) for (const terr of f.terrs) combos.push({ sex, terr });
+      const cats = [];
+      let k = 0;
+      await pool(combos, async ({ sex, terr }) => {
+        try {
+          (await loadCategories(season, sex, terr)).forEach((c) => {
+            const n = ' ' + norm(c.label) + ' ';
+            if (NO_STATS(n) || (f.age && !f.age.test(n))) return;
+            cats.push({ sex, terr, code: c.value, label: c.label });
+          });
+        } catch (e) { if (!stopWith(e)) st.errors++; }
+        k++;
+        if (st.prep === season) { st.phase = `${lab}: carregant categories ${k}/${combos.length}… `; tick(); }
+        return false;
+      }, 4);
+      const groups = [];
+      k = 0;
+      await pool(cats, async (c) => {
+        try {
+          (await loadGroups(season, c.sex, c.terr, c.code)).forEach((g) => {
+            if (seenGroups.has(g.id)) return;
+            seenGroups.add(g.id);
+            groups.push({ ...g, season, cat: c.label, terr: TERRITORIALS[c.terr] });
+          });
+        } catch (e) { if (!stopWith(e)) st.errors++; }
+        k++;
+        if (st.prep === season) { st.phase = `${lab}: carregant la llista de grups ${k}/${cats.length}… `; tick(); }
+        return false;
+      }, 4);
+      return groups;
+    };
+
+    try {
+      let next = null;
+      for (let si = 0; si < f.seasons.length; si++) {
+        if (stopFlag) break;
+        const season = f.seasons[si];
+        st.si = si; st.sdone = 0; st.stotal = 0; st.prep = season;
+        st.phase = `${seasonLabel(season)}: preparant grups… `;
+        tick(true);
+        const groups = await (next || prepare(season));
+        st.prep = null;
+        // Mentre es revisa aquesta temporada, es prepara la llista de la següent (una sola alhora)
+        next = si + 1 < f.seasons.length && !stopFlag ? prepare(f.seasons[si + 1]) : null;
+        if (next) next.catch(() => {});
+        st.total += groups.length; st.stotal = groups.length;
+        st.phase = `${seasonLabel(season)}: `;
+        tick(true);
+
+        const left = groups.slice();
+        const pick = () => {
+          if (!rank || left.length < 2) return left.shift();
+          let bi = 0, bv = Infinity;
+          for (let i = 0; i < left.length; i++) { const v = rank(left[i]); if (v < bv) { bv = v; bi = i; } }
+          return left.splice(bi, 1)[0];
+        };
+        await Promise.all(Array.from({ length: API_CONC }, async () => {
+          while (!stopFlag && left.length) {
+            const g = pick();
+            try { onGroup(g, await loadPlayers(season, g.id)); }
+            catch (e) { if (e instanceof GoneError) st.gone = (st.gone || 0) + 1; else if (!stopWith(e)) st.errors++; }
+            st.done++; st.sdone++;
+            tick();
+          }
+        }));
+      }
+    } finally {
+      clearInterval(timer);
+    }
+    st.secs = Math.round((Date.now() - st.t0) / 1000);
+    return st;
+  }
+
+  const fmtDur = (s) => (s < 60 ? `${Math.max(5, Math.round(s / 5) * 5)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
+  const progressText = (st, extra, found) => {
+    const secs = (Date.now() - st.t0) / 1000;
+    const frac = st.ns ? Math.min(1, (st.si + (st.stotal ? st.sdone / st.stotal : 0)) / st.ns) : 0;
+    const eta = secs >= 8 && frac >= 0.03 && frac < 1 ? secs * (1 - frac) / frac : 0;
+    const wait = pauseUntil - Date.now();
+    const req = NET.req - st.req0;
+    return `${extra}Revisats ${st.done}/${st.total} grups · ${found}` +
+      (st.errors ? ` · ${st.errors} errors` : '') + ` · ${Math.round(secs)} s` + (eta ? ` · queden ~${fmtDur(eta)}` : '') +
+      `<div style="height:4px;background:#dde4ee;border-radius:2px;margin:5px 0 3px;overflow:hidden">` +
+      `<div style="width:${Math.max(1, Math.round(frac * 100))}%;height:100%;background:#1f4c78;transition:width .6s"></div></div>` +
+      `<span style="font-size:11px;color:#888">` +
+      (st.ns > 1 ? `Temporada ${st.si + 1} de ${st.ns} · ` : '') +
+      (req ? `${req} consultes a la federació` : 'llegint la memòria cau') +
+      (wait > 300 ? ` · <span style="color:#a60">el servidor demana calma: esperant ${Math.ceil(wait / 1000)} s…</span>` : '') +
+      `</span>`;
+  };
+  const doneText = (st, found) =>
+    (st.fatal ? `<span style="color:#b00">Aturat: ${esc(st.fatal)}</span> El que ja s'ha revisat queda desat: en tornar a cercar continua on s'ha quedat.<br>` : '') +
+    (st.captcha ? `<span style="color:#b00">La federació demana verificació: <a href="${esc(st.captcha)}" target="_blank">obre aquesta pàgina</a>, fes el captcha i torna a cercar (el que ja s'ha revisat no es torna a baixar).</span><br>` : '') +
+    (stopFlag ? `Aturat. Revisats ${st.done}/${st.total}` : `Fet. ${st.total} grups revisats`) + ` · ${found}` +
+    (st.errors ? ` · ${st.errors} errors (torna a cercar per reintentar-los)` : '') +
+    ` · ${st.secs} s` + (cacheHits ? ` · ${cacheHits} consultes de la memòria cau` : '') + '.' +
+    (st.gone ? `<br><span style="color:#a60">${st.gone} grups de temporades passades no s'han pogut llegir: la federació ha retirat ` +
+      `les estadístiques antigues i no eren a la memòria cau d'aquest ordinador.</span>` : '');
+
+  // Temporada actual: pàgines noves (per uuid). Temporades passades: pàgines antigues.
+  const teamUrl = (season, teamId, teamName) => (String(teamId).startsWith('x') ? '' : TEAM_UUID.has(String(teamId))
+    ? `${BASE}/estadistica/equip/${TEAM_UUID.get(String(teamId))}`
+    : `${BASE}/estadistiques/equip/3/${season}/${teamId}/${encodeURIComponent(teamName)}`);
+  const playerUrl = (season, uuid, name, teamId) => (String(teamId).startsWith('x') ? '' : TEAM_UUID.has(String(teamId))
+    ? `${BASE}/estadistica/jugador/${uuid}/${TEAM_UUID.get(String(teamId))}`
+    : `${BASE}/estadistiques/jugador/${season}/${uuid}/${encodeURIComponent(name)}/${teamId}`);
+  const link = (url, text, bold) => !url ? (bold ? `<b>${esc(text)}</b>` : esc(text)) : `<a href="${esc(url)}" target="_blank" rel="noopener">${bold ? '<b>' : ''}${esc(text)}${bold ? '</b>' : ''}</a>`;
+
+  // Engega/atura una eina (només una a la vegada)
+  async function runTool(prefix, fn) {
+    if (running) return;
+    running = true; stopFlag = false; cacheHits = 0;
+    $(prefix + '-stop').style.display = '';
+    try { await fn(); } catch (e) { $(prefix + '-status').innerHTML = 'Error: ' + esc(e.message); }
+    finally { running = false; $(prefix + '-stop').style.display = 'none'; }
+  }
+
+  // =====================================================================
+  //  EINA 2: CERCA GLOBAL DE JUGADOR/A
+  // =====================================================================
+  makeTool('bq-tool-jugador', 'Cerca global de jugador/a', `
+    <div class="bq-help">Només el nom és obligatori; com més filtres, més ràpid. Hi ha estadística des de ${seasonLabel(FIRST_STATS_SEASON)}.
+      La primera cerca àmplia és lenta; després queda en memòria i és gairebé instantània.</div>
+    <div class="bq-row">
+      <input id="bqp-name" type="text" placeholder="Nom i/o cognoms (ex: nom cognom)" class="form-control input-sm" style="flex:2">
+      <input id="bqp-club" type="text" placeholder="Club o equip (opcional)" class="form-control input-sm">
+    </div>
+    <div class="bq-row">
+      ${filtersHTML('bqp')}
+      <label style="font-size:12px;color:#555;margin:0">Mín. partits</label>
+      <input id="bqp-min" type="number" min="0" value="0" class="form-control input-sm" style="flex:0 0 64px;min-width:64px">
+      <button id="bqp-go" type="button" class="btn btn-default btn-sm">Cerca jugador/a</button>
+      <button id="bqp-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
+    </div>
+    <div id="bqp-status" class="bq-status"></div>
+    <table id="bqp-res" style="display:none">
+      <thead><tr><th>Temp.</th><th>Jugador/a</th><th>Equip</th><th>Categoria · Grup</th><th class="num">PJ</th><th class="num">Pts/P</th><th class="num">Min/P</th></tr></thead>
+      <tbody></tbody>
+    </table>`);
+
+  $('bqp-go').addEventListener('click', runPlayer);
+  $('bqp-stop').addEventListener('click', () => { stopFlag = true; });
+  ['bqp-name', 'bqp-club'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') runPlayer(); }));
+
+  // Persones descartades (clic a la llista de persones trobades)
+  const excludedPeople = new Set();
+  let playerRender = null;
+  const people = document.createElement('div');
+  people.id = 'bqp-people';
+  people.style.cssText = 'font-size:12px;color:#666;margin-top:4px';
+  $('bqp-status').after(people);
+  // Canviar el mínim de partits filtra a l'instant, sense tornar a cercar
+  $('bqp-min').addEventListener('input', () => playerRender && playerRender());
+  people.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-uuid]');
+    if (!el) return;
+    const u = el.dataset.uuid;
+    excludedPeople.has(u) ? excludedPeople.delete(u) : excludedPeople.add(u);
+    playerRender && playerRender();
+  });
+
+  function runPlayer() {
+    const nameTokens = norm($('bqp-name').value).split(' ').filter(Boolean);
+    const clubTokens = norm($('bqp-club').value).split(' ').filter(Boolean);
+    const status = (h) => { $('bqp-status').innerHTML = h; };
+    if (!nameTokens.length) return status('Escriu el nom o els cognoms.');
+    const f = readFilters('bqp');
+
+    return runTool('bqp', async () => {
+      const table = $('bqp-res');
+      const body = table.querySelector('tbody');
+      body.innerHTML = ''; table.style.display = 'none';
+      people.innerHTML = '';
+      excludedPeople.clear();
+      const hits = new Map();
+      const found = () => `${hits.size} coincidències`;
+
+      const render = () => {
+        // Llista de persones diferents (per uuid), amb el seu equip més recent per distingir-les
+        const byPerson = new Map();
+        for (const h of hits.values()) {
+          const p = byPerson.get(h.uuid);
+          if (!p || h.season > p.season) byPerson.set(h.uuid, h);
+        }
+        people.innerHTML = byPerson.size > 1
+          ? 'Persones trobades (clica per descartar-ne): ' + [...byPerson.values()].map((p) => {
+            const off = excludedPeople.has(p.uuid);
+            return `<span data-uuid="${esc(p.uuid)}" style="cursor:pointer;${off ? 'text-decoration:line-through;color:#aaa' : 'color:#1f4c78;text-decoration:underline dotted'}">${esc(p.name)} <span style="color:#999">(${esc(p.teamName)}, ${seasonLabel(p.season)})</span></span>`;
+          }).join(' · ')
+          : '';
+        const minPj = Math.max(0, parseInt($('bqp-min').value, 10) || 0);
+        const list = [...hits.values()].filter((p) => !excludedPeople.has(p.uuid) && p.pj >= minPj);
+        table.style.display = list.length ? '' : 'none';
+        body.innerHTML = list
+          .sort((a, b) => b.season - a.season || a.name.localeCompare(b.name))
+          .map((p) => `<tr>
+            <td style="white-space:nowrap">${seasonLabel(p.season)}</td>
+            <td>${link(playerUrl(p.season, p.uuid, p.name, p.teamId), p.name)}
+              <a href="#" data-fitxa="${esc(p.uuid)}" style="font-size:11px;margin-left:4px;white-space:nowrap">[fitxa]</a></td>
+            <td>${link(teamUrl(p.season, p.teamId, p.teamName), p.teamName, true)}</td>
+            <td>${p.where.join('<br>')}</td>
+            <td class="num">${p.pj}</td>
+            <td class="num">${p.pj ? fmt1(p.pts / p.pj) : '–'}</td>
+            <td class="num">${p.pj && p.min ? fmt1(p.min / p.pj) : '–'}</td>
+          </tr>`).join('');
+      };
+      playerRender = render;
+      lastPlayerHits = hits;
+
+      const st = await scanGroups(f, (g, d) => {
+        for (const [name, uuid, teamId, pj, pts, min] of d.p) {
+          if (!matches(' ' + norm(name) + ' ', nameTokens)) continue;
+          const [teamName, club] = d.teams[teamId] || ['', ''];
+          if (clubTokens.length && !matches(' ' + norm(teamName + ' ' + club) + ' ', clubTokens)) continue;
+          const key = `${g.season}|${uuid}|${teamId}`;
+          const where = `${esc(g.cat)} <span style="color:#888">(${esc(g.terr)})</span> · ${link(g.url, g.label)}`;
+          const h = hits.get(key);
+          if (h) {
+            h.where.push(where); h.cats.add(g.cat);
+            if (!isSeasonTotal(teamId)) { h.pj += pj || 0; h.pts += pts || 0; h.min += min || 0; }
+          }
+          else hits.set(key, { season: g.season, gid: g.id, name, uuid, teamId, teamName, where: [where], pj: pj || 0, pts: pts || 0, min: min || 0, cats: new Set([g.cat]) });
+          render();
+        }
+      }, (s, extra) => status(progressText(s, extra, found())), (g) => {
+        // Quan ja s'ha trobat la persona, primer es miren les categories de l'edat que li tocaria
+        // aquella temporada (les categories són de 2 anys). Al final es revisa tot igualment.
+        if (!hits.size) return 0;
+        const a = ageIdx(g.cat);
+        if (a == null) return 3;
+        let best = Infinity;
+        for (const h of hits.values()) for (const c of h.cats) {
+          const b = ageIdx(c);
+          if (b != null) best = Math.min(best, Math.abs(a - (b - (h.season - g.season) / 2)));
+        }
+        return best === Infinity ? 3 : best;
+      });
+
+      render();
+      status(doneText(st, hits.size ? found() : 'cap coincidència'));
+      // Enllaços a les pàgines noves també per a les files de la memòria cau antiga
+      await Promise.all([...hits.values()].map((h) => ensureTeamUuid(h.season, h.gid, h.teamId, h.teamName)));
+      render();
+    });
+  }
+
+  // =====================================================================
+  //  FITXA DE JUGADOR/A (finestra que s'obre des de la cerca de jugador/a)
+  //  Resum de carrera, temporada a temporada i rècords personals.
+  //  Els totals surten del rànquing; el detall (triples, TL, valoració, rècords)
+  //  de les estadístiques partit a partit, que es carreguen en obrir-la.
+  // =====================================================================
+  let lastPlayerHits = null;
+  let fitxa = null;
+
+  const fitxaCss = document.createElement('style');
+  fitxaCss.textContent = `
+    #bq-modal{position:fixed;inset:0;background:rgba(10,30,50,.55);z-index:99999;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
+    #bq-modal .bq-sheet{background:#f4f7fb;border-radius:8px;max-width:1000px;width:100%;padding:18px 20px;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+    #bq-modal h2{margin:0 0 2px;color:#1f4c78;font-size:22px}
+    #bq-modal h3{color:#1f4c78;font-size:15px;margin:20px 0 6px}
+    #bq-modal .bq-sub{color:#666;font-size:12px}
+    #bq-modal .bq-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:14px 0 4px}
+    #bq-modal .bq-kpi{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px 4px;text-align:center}
+    #bq-modal .bq-kpi b{display:block;font-size:20px;color:#1f4c78;line-height:1.2}
+    #bq-modal .bq-kpi span{font-size:11px;color:#666}
+    #bq-modal table{width:100%;border-collapse:collapse;font-size:13px}
+    #bq-modal th{background:#1f4c78;color:#fff;padding:5px 6px;text-align:left}
+    #bq-modal td{padding:5px 6px;border-bottom:1px solid #ccd;vertical-align:top;background:#fff}
+    #bq-modal .num{text-align:right;white-space:nowrap}
+    #bq-modal .bq-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+    #bq-modal .bq-rec{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px 10px}
+    #bq-modal .bq-rec .v{font-size:24px;font-weight:700;color:#1f4c78;line-height:1.1}
+    #bq-modal .bq-rec .l{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.3px}
+    #bq-modal .bq-rec .d{font-size:12px;color:#555;margin-top:2px}
+    #bq-modal .bq-x{float:right;border:0;background:#1f4c78;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer}
+    #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:150px;background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
+    #bq-modal .bq-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
+    #bq-modal .bq-bar i{display:block;width:70%;max-width:46px;background:#1f4c78;border-radius:3px 3px 0 0}
+    #bq-modal .bq-bar small{font-size:10px;color:#555;text-align:center;line-height:1.1;margin-top:3px;overflow:hidden;max-width:100%}`;
+  document.head.appendChild(fitxaCss);
+
+  const modal = document.createElement('div');
+  modal.id = 'bq-modal';
+  document.body.appendChild(modal);
+  const closeFitxa = () => { modal.style.display = 'none'; document.body.style.overflow = ''; fitxa = null; };
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal || e.target.closest('.bq-x')) return closeFitxa();
+    // Amagar / tornar a mostrar una temporada concreta de la fitxa
+    const b = e.target.closest('[data-hide]');
+    if (b && fitxa) {
+      const k = b.dataset.hide;
+      fitxa.off.has(k) ? fitxa.off.delete(k) : fitxa.off.add(k);
+      renderFitxaBody();
+    }
+  });
+  modal.addEventListener('change', (e) => {
+    if (e.target.id === 'bqx-shots' && fitxa) { fitxa.shotSel = e.target.value; renderFitxaBody(); }
+  });
+  modal.addEventListener('input', (e) => {
+    if (e.target.id === 'bqx-min' && fitxa) { fitxa.min = Math.max(1, parseInt(e.target.value, 10) || 1); renderFitxaBody(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fitxa) closeFitxa(); });
+
+  // Enllaç [fitxa] de la taula de resultats
+  $('bqp-res').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-fitxa]');
+    if (!a || !lastPlayerHits) return;
+    e.preventDefault();
+    const uuid = a.dataset.fitxa;
+    openFitxa(uuid, [...lastPlayerHits.values()].filter((h) => h.uuid === uuid));
+  });
+
+  function openFitxa(uuid, rows) {
+    if (!rows.length) return;
+    const list = rows.map((r) => ({ ...r, ev: null })).sort((a, b) => a.season - b.season || a.teamName.localeCompare(b.teamName));
+    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set() };
+    modal.innerHTML = `<div class="bq-sheet">
+      <button type="button" class="bq-x">Tanca ✕</button>
+      <h2>${esc(fitxa.name)}</h2>
+      <div class="bq-sub" id="bqx-sub"></div>
+      <div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
+        <input id="bqx-min" type="number" min="1" value="1" style="width:56px;display:inline-block" class="form-control input-sm"> partits
+        <span style="color:#999">(per treure rotacions i equips on només ha jugat algun partit)</span></div>
+      <div id="bqx-body"></div>
+    </div>`;
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    renderFitxaBody();
+    (async () => {
+      await Promise.all(list.map(async (r) => {
+        try {
+          await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName);
+          try { r.nw = await loadPlayerTeam(r.season, uuid, r.teamId); } catch (e) { r.nw = null; }
+          r.ev = await loadEvolutive(r.season, uuid, r.teamId);
+          // +/- per data (els partits antics de la memòria cau no en porten)
+          r.pmByDate = {};
+          r.resByDate = {};   // resultat dels partits que ha jugat: [punts equip, punts rival]
+          ((r.nw && r.nw.ev) || []).forEach((e) => {
+            const d = String(e[0]).slice(0, 10);
+            if (e[11] != null) r.pmByDate[d] = e[11];
+            if (e[12] != null && e[13] != null) r.resByDate[d] = [e[12], e[13]];
+          });
+        } catch (e) { r.ev = []; }
+      }));
+      if (fitxa && fitxa.uuid === uuid) { fitxa.loading = false; renderFitxaBody(); }
+    })();
+  }
+
+  const fmtDate = (d) => { const m = (d || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || ''); };
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '–');
+  const sign = (v, dec = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + (dec ? fmt1(Math.abs(v)) : Math.abs(Math.round(v)));
+
+  // ---------- Mapa de cistelles ----------
+  // Coordenades de l'API: mil·límetres respecte a la cistella. Es dibuixen com la web de la federació,
+  // sobre mitja pista de 15 x 14 m (unitats = decímetres): cistella a (75, 15.75).
+  function shotToCourt(x, y) {
+    const fx = x < 0 ? -x : x, fy = x < 0 ? -y : y;
+    const vy = Math.abs(x) <= 1 ? 7.875 : 15.75 + 0.01 * fx;
+    return [Math.min(Math.max(75 + 0.01 * fy, 4), 146), Math.min(Math.max(vy, 0), 140)];
+  }
+  const COURT = `
+    <rect x="0" y="0" width="150" height="140" fill="#f7efe2" stroke="#1f4c78" stroke-width=".6"/>
+    <rect x="50.5" y="0" width="49" height="58" fill="#e9dcc6" stroke="#1f4c78" stroke-width=".5"/>
+    <circle cx="75" cy="58" r="18" fill="none" stroke="#1f4c78" stroke-width=".5"/>
+    <path d="M9 0 L9 29.85 A67.5 67.5 0 0 0 141 29.85 L141 0" fill="none" stroke="#1f4c78" stroke-width=".6"/>
+    <path d="M62.5 15.75 A12.5 12.5 0 0 0 87.5 15.75" fill="none" stroke="#1f4c78" stroke-width=".4"/>
+    <line x1="66" y1="12" x2="84" y2="12" stroke="#1f4c78" stroke-width=".8"/>
+    <circle cx="75" cy="15.75" r="2.25" fill="none" stroke="#c0392b" stroke-width=".6"/>
+    <path d="M57 140 A18 18 0 0 1 93 140" fill="none" stroke="#1f4c78" stroke-width=".5"/>`;
+
+  function renderShotChart(R, F) {
+    const rowKey = (r) => `${r.season}|${r.teamId}`;
+    const withShots = R.filter((r) => r.nw && r.nw.shots && r.nw.shots.length);
+    if (!withShots.length) return '<h3>Mapa de cistelles</h3><div class="bq-sub">No hi ha posicions de tir per a aquestes temporades.</div>';
+    const sel = F.shotSel && withShots.some((r) => rowKey(r) === F.shotSel) ? F.shotSel : 'all';
+    const rows = sel === 'all' ? withShots : withShots.filter((r) => rowKey(r) === sel);
+    const all = [];
+    rows.forEach((r) => r.nw.shots.forEach((s) => all.push(s)));
+    const misses = all.some((s) => !s[2]);
+    const made = all.filter((s) => s[2]);
+    const t2 = made.filter((s) => s[3] === 2).length, t3 = made.filter((s) => s[3] === 3).length;
+    // Zones senzilles per al resum
+    const zone = (s) => {
+      const [vx, vy] = shotToCourt(s[0], s[1]);
+      if (s[3] === 3) return 'Triple';
+      if (Math.hypot(vx - 75, vy - 15.75) <= 30) return 'Prop de cistella';
+      return 'Mitja distància';
+    };
+    const zones = {};
+    all.forEach((s) => { const z = zone(s); zones[z] = zones[z] || { m: 0, a: 0 }; zones[z].a++; if (s[2]) zones[z].m++; });
+    const dots = all.map((s) => {
+      const [vx, vy] = shotToCourt(s[0], s[1]);
+      return s[2]
+        ? `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="1.7" fill="${s[3] === 3 ? '#e67e22' : '#16a085'}" fill-opacity=".75" stroke="#fff" stroke-width=".25"/>`
+        : `<path d="M${(vx - 1.2).toFixed(1)} ${(vy - 1.2).toFixed(1)} l2.4 2.4 m0 -2.4 l-2.4 2.4" stroke="#c0392b" stroke-width=".5" opacity=".6"/>`;
+    }).join('');
+    const opts = `<option value="all">Totes les temporades</option>` + withShots.map((r) =>
+      `<option value="${esc(rowKey(r))}"${rowKey(r) === sel ? ' selected' : ''}>${seasonLabel(r.season)} · ${esc(r.teamName)}</option>`).join('');
+    return `<h3>Mapa de cistelles</h3>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+        <svg viewBox="0 0 150 140" style="width:100%;max-width:440px;background:#fff;border:1px solid #ccd;border-radius:6px">${COURT}${dots}</svg>
+        <div style="flex:1;min-width:200px;font-size:13px">
+          <select id="bqx-shots" class="form-control input-sm" style="margin-bottom:10px">${opts}</select>
+          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#16a085"></span> Cistelles de 2: <b>${t2}</b></div>
+          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e67e22"></span> Triples: <b>${t3}</b></div>
+          <table style="margin-top:10px"><thead><tr><th>Zona</th><th class="num">${misses ? 'Encert' : 'Cistelles'}</th></tr></thead><tbody>
+            ${['Prop de cistella', 'Mitja distància', 'Triple'].filter((z) => zones[z]).map((z) =>
+              `<tr><td>${z}</td><td class="num">${misses ? `${zones[z].m}/${zones[z].a} (${pct(zones[z].m, zones[z].a)})` : `${zones[z].m} <span style="color:#888">(${pct(zones[z].m, made.length)})</span>`}</td></tr>`).join('')}
+          </tbody></table>
+          ${misses ? '' : '<div class="bq-sub" style="margin-top:8px">L\'acta d\'aquestes categories només registra les cistelles anotades (no els tirs fallats), així que el mapa mostra d\'on anota, no el percentatge. Els tirs lliures no hi surten.</div>'}
+        </div>
+      </div>`;
+  }
+
+  function renderFitxaBody() {
+    if (!fitxa) return;
+    const F = fitxa;
+    const rowKey = (r) => `${r.season}|${r.teamId}`;
+    const R = F.rows.filter((r) => r.pj >= F.min && !F.off.has(rowKey(r)));
+    const byMin = F.rows.filter((r) => r.pj < F.min).length;
+    const byHand = F.rows.filter((r) => r.pj >= F.min && F.off.has(rowKey(r))).length;
+    const load = F.loading ? '<span style="color:#999">…</span>' : '–';
+
+    // Agregat de les estadístiques partit a partit d'una fila (temporada+equip)
+    const agg = (r) => {
+      if (!r.ev) return null;
+      // valN/stN: partits amb valoració/titularitat (l'API nova no en dona)
+      const s = { n: 0, t3: 0, tlM: 0, tlA: 0, val: 0, valN: 0, st: 0, stN: 0, f: 0, pm: 0, pmN: 0, w: 0, l: 0 };
+      Object.values(r.pmByDate || {}).forEach((v) => { s.pm += v; s.pmN++; });
+      Object.values(r.resByDate || {}).forEach(([us, them]) => { if (us > them) s.w++; else if (us < them) s.l++; });
+      for (const e of r.ev) {
+        s.n++; s.t3 += e[3]; s.tlM += e[6] || 0; s.tlA += e[7] || 0; s.f += e[8] || 0;
+        if (e[4] != null) { s.val += e[4]; s.valN++; }
+        if (e[9] != null) { s.st += e[9]; s.stN++; }
+      }
+      return s;
+    };
+    const tot = { pj: 0, pts: 0, min: 0 };
+    const det = { n: 0, t3: 0, tlM: 0, tlA: 0, val: 0, valN: 0, st: 0, stN: 0, pm: 0, pmN: 0, w: 0, l: 0 };
+    let detReady = !F.loading;
+    R.forEach((r) => {
+      tot.pj += r.pj; tot.pts += r.pts; tot.min += r.min || 0;
+      const a = agg(r);
+      if (a) { det.n += a.n; det.t3 += a.t3; det.tlM += a.tlM; det.tlA += a.tlA; det.val += a.val; det.valN += a.valN; det.st += a.st; det.stN += a.stN; det.pm += a.pm; det.pmN += a.pmN; det.w += a.w; det.l += a.l; } else detReady = false;
+    });
+    const seasons = [...new Set(R.map((r) => r.season))];
+    const teams = [...new Set(R.map((r) => r.teamName))];
+    $('bqx-sub').textContent = seasons.length
+      ? `${seasonLabel(Math.min(...seasons))} → ${seasonLabel(Math.max(...seasons))} · ${teams.join(' · ')}`
+      : '';
+
+    const kpi = (v, l) => `<div class="bq-kpi"><b>${v}</b><span>${l}</span></div>`;
+    const kpis = `<div class="bq-kpis">
+      ${kpi(seasons.length, 'Temporades')}
+      ${kpi(tot.pj, 'Partits')}
+      ${kpi(tot.pts, 'Punts')}
+      ${kpi(tot.pj ? fmt1(tot.pts / tot.pj) : '–', 'Pts/partit')}
+      ${kpi(tot.pj && tot.min ? fmt1(tot.min / tot.pj) : '–', 'Min/partit')}
+      ${kpi(detReady ? det.t3 : load, 'Triples')}
+      ${kpi(detReady ? pct(det.tlM, det.tlA) : load, `TL (${detReady ? det.tlM + '/' + det.tlA : '…'})`)}
+      ${kpi(detReady ? (det.valN ? fmt1(det.val / det.valN) : '–') : load, 'Valoració/partit')}
+      ${kpi(detReady ? (det.stN ? pct(det.st, det.stN) : '–') : load, 'Titular')}
+      ${kpi(detReady ? (det.w + det.l ? pct(det.w, det.w + det.l) : '–') : load, `Victòries${detReady && det.w + det.l ? ` (${det.w}-${det.l})` : ''}`)}
+      ${kpi(detReady ? (det.pmN ? sign(det.pm) : '–') : load, '+/- total')}
+      ${kpi(detReady ? (det.pmN ? sign(det.pm / det.pmN, 1) : '–') : load, '+/- per partit')}
+    </div>`;
+
+    // Gràfic: punts per partit de cada temporada/equip
+    const maxP = Math.max(1, ...R.map((r) => (r.pj ? r.pts / r.pj : 0)));
+    const bars = R.length > 1 ? `<h3>Evolució (pts/partit)</h3><div class="bq-bars">${R.map((r) => {
+      const v = r.pj ? r.pts / r.pj : 0;
+      return `<div class="bq-bar" title="${esc(r.teamName)} · ${seasonLabel(r.season)}"><small><b>${fmt1(v)}</b></small>
+        <i style="height:${Math.max(2, Math.round((v / maxP) * 100))}px"></i>
+        <small>${seasonLabel(r.season)}<br>${esc(r.teamName.replace(/^(C\.?B\.?|U\.?E\.?|CE|BC|AE|CB)\s+/i, '').slice(0, 14))}</small></div>`;
+    }).join('')}</div>` : '';
+
+    // Taula per temporada/equip
+    const table = `<h3>Temporada a temporada</h3><div style="overflow-x:auto"><table>
+      <thead><tr><th></th><th>Temp.</th><th>Equip</th><th>Categoria</th><th class="num">PJ</th><th class="num">Pts/P</th><th class="num">Min/P</th>
+        <th class="num">Triples</th><th class="num">TL</th><th class="num">Val/P</th><th class="num">V-D</th><th class="num">+/-</th><th class="num">Màx. pts</th></tr></thead>
+      <tbody>${[...F.rows].reverse().map((r) => {
+        const a = agg(r);
+        const maxPts = r.ev && r.ev.length ? Math.max(...r.ev.map((e) => e[2])) : null;
+        const k = rowKey(r);
+        const fewGames = r.pj < F.min;
+        const isOff = fewGames || F.off.has(k);
+        const btn = fewGames
+          ? `<span title="Menys de ${F.min} partits" style="color:#bbb">–</span>`
+          : `<button type="button" data-hide="${esc(k)}" title="${isOff ? 'Torna a comptar aquesta temporada' : 'No comptis aquesta temporada'}"
+              style="border:1px solid #ccd;background:#fff;border-radius:4px;padding:0 6px;cursor:pointer;color:${isOff ? '#1f4c78' : '#c33'}">${isOff ? '↺' : '✕'}</button>`;
+        return `<tr style="${isOff ? 'opacity:.4' : ''}">
+          <td style="width:28px;text-align:center">${btn}</td>
+          <td style="white-space:nowrap">${seasonLabel(r.season)}</td>
+          <td>${link(teamUrl(r.season, r.teamId, r.teamName), r.teamName, true)}</td>
+          <td style="font-size:12px">${[...(r.cats || [])].map(esc).join('<br>')}</td>
+          <td class="num">${r.pj}</td>
+          <td class="num"><b>${r.pj ? fmt1(r.pts / r.pj) : '–'}</b></td>
+          <td class="num">${r.pj && r.min ? fmt1(r.min / r.pj) : '–'}</td>
+          <td class="num">${a ? a.t3 : load}</td>
+          <td class="num">${a ? (a.tlA ? `${a.tlM}/${a.tlA} <span style="color:#888">(${pct(a.tlM, a.tlA)})</span>` : '–') : load}</td>
+          <td class="num">${a ? (a.valN ? fmt1(a.val / a.valN) : '–') : load}</td>
+          <td class="num">${a ? (a.w + a.l ? `${a.w}-${a.l} <span style="color:#888">(${pct(a.w, a.w + a.l)})</span>` : '–') : load}</td>
+          <td class="num">${a ? (a.pmN ? sign(a.pm) : '–') : load}</td>
+          <td class="num">${maxPts !== null ? maxPts : load}</td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="bq-sub" style="margin-top:4px">Amb ✕ treus una temporada concreta dels totals, el gràfic i els rècords (↺ la torna a posar).
+        ${byMin ? ` ${byMin} no compten per tenir menys de ${F.min} partits.` : ''}${byHand ? ` ${byHand} tretes a mà.` : ''}</div>`;
+
+    // Rècords personals (partit a partit)
+    let recs = '';
+    if (!detReady) {
+      recs = '<h3>Rècords</h3><div class="bq-sub">Carregant els partits…</div>';
+    } else {
+      const games = [];
+      R.forEach((r) => (r.ev || []).forEach((e) => {
+        const pm = (r.pmByDate || {})[String(e[0]).slice(0, 10)];
+        games.push({ r, date: e[0], opp: e[1], pts: e[2], t3: e[3], val: e[4], min: e[5] || 0, tlM: e[6] || 0, f: e[8] || 0, pm: pm == null ? null : pm });
+      }));
+      const pmGames = games.filter((g) => g.pm != null);
+      const pmCard = (label, pick) => {
+        if (!pmGames.length) return '';
+        const g = pmGames.reduce((b, x) => (!b || pick(x.pm, b.pm) ? x : b), null);
+        return `<div class="bq-rec"><div class="l">${label}</div><div class="v">${sign(g.pm)}</div>
+          <div class="d">vs ${esc(g.opp)}<br>${fmtDate(g.date)} · ${esc(g.r.teamName)}</div></div>`;
+      };
+      const best = (k) => games.reduce((b, g) => (!b || g[k] > b[k] || (g[k] === b[k] && g.date > b.date) ? g : b), null);
+      const card = (k, label, unit = '') => {
+        const g = best(k);
+        if (!g || !g[k]) return '';
+        return `<div class="bq-rec"><div class="l">${label}</div><div class="v">${g[k]}${unit}</div>
+          <div class="d">vs ${esc(g.opp)}<br>${fmtDate(g.date)} · ${esc(g.r.teamName)}</div></div>`;
+      };
+      const count = (fn) => games.filter(fn).length;
+      const bestSeason = R.filter((r) => r.pj >= Math.max(F.min, 5)).sort((a, b) => b.pts / b.pj - a.pts / a.pj)[0];
+      recs = `<h3>Rècords</h3><div class="bq-recs">
+        ${card('pts', 'Màxim de punts')}
+        ${card('min', 'Màxim de minuts', "'")}
+        ${card('t3', 'Màxim de triples')}
+        ${card('tlM', 'Màxim de tirs lliures anotats')}
+        ${card('val', 'Màxima valoració')}
+        ${pmCard('Millor +/-', (a, b) => a > b)}
+        ${pmCard('Pitjor +/-', (a, b) => a < b)}
+        ${bestSeason ? `<div class="bq-rec"><div class="l">Millor temporada</div><div class="v">${fmt1(bestSeason.pts / bestSeason.pj)}</div>
+          <div class="d">pts/partit · ${seasonLabel(bestSeason.season)}<br>${esc(bestSeason.teamName)}</div></div>` : ''}
+        <div class="bq-rec"><div class="l">Partits de 10+ punts</div><div class="v">${count((g) => g.pts >= 10)}</div>
+          <div class="d">20+ punts: ${count((g) => g.pts >= 20)} · 30+: ${count((g) => g.pts >= 30)}</div></div>
+        <div class="bq-rec"><div class="l">Eliminada per faltes</div><div class="v">${count((g) => g.f >= 5)}</div>
+          <div class="d">partits amb 5 faltes</div></div>
+      </div>
+      <h3>Millors partits</h3><table>
+        <thead><tr><th class="num">Pts</th><th>Rival</th><th>Equip</th><th>Data</th><th class="num">Min</th><th class="num">Triples</th><th class="num">Val</th><th class="num">+/-</th></tr></thead>
+        <tbody>${[...games].sort((a, b) => b.pts - a.pts || b.val - a.val).slice(0, 8).map((g) => `<tr>
+          <td class="num"><b>${g.pts}</b></td><td>${esc(g.opp)}</td><td>${esc(g.r.teamName)}</td>
+          <td style="white-space:nowrap">${fmtDate(g.date)}</td><td class="num">${g.min || '–'}</td><td class="num">${g.t3}</td><td class="num">${g.val ?? '–'}</td><td class="num">${g.pm == null ? '–' : sign(g.pm)}</td>
+        </tr>`).join('')}</tbody></table>`;
+    }
+
+    const shots = detReady ? renderShotChart(R, F) : '';
+    $('bqx-body').innerHTML = R.length
+      ? kpis + bars + table + recs + shots +
+        '<div class="bq-sub" style="margin-top:12px">Inclou les temporades que ha trobat la cerca (amb els filtres que hi hagi posats). Dades des de 2019-20.</div>'
+      : `<div class="bq-sub" style="margin-top:14px">Cap temporada amb ${F.min} partits o més.</div>`;
+  }
+
+  // =====================================================================
+  //  EINA 3: CLUB (anotadores, carrera, equips per edat i rècords de partit)
+  //  Una sola cerca omple totes les pestanyes; canviar de pestanya o d'opció
+  //  no torna a cercar. Els rècords de partit es carreguen en obrir la pestanya.
+  // =====================================================================
+
+  // Grup d'edat d'una categoria
+  const AGE_ORDER = ['senior', 'sots', 'junior', 'cadet', 'infantil', 'preinfantil'];
+  const ageOf = (n) => ['preinfantil', 'infantil', 'cadet', 'junior', 'sots', 'senior'].find((k) => AGES[k].test(n)) || 'altres';
+
+  // Nivell aproximat d'una categoria a partir del nom (com més alt, millor). És heurístic.
+  const LEVELS = [
+    [/copa catalunya|lliga catalana/, 100], [/primera catalana|primera categoria/, 95],
+    [/segona catalana|segona categoria/, 90], [/tercera catalana|tercera categoria/, 85],
+    [/ 1a territorial|primera territorial/, 80], [/ 2a territorial|segona territorial/, 75],
+    [/ 3a territorial|tercera territorial/, 70], [/ 4a territorial|quarta/, 65],
+    [/ elit /, 62], [/preferent/, 60], [/interterritorial/, 55],
+    [/nivell a/, 50], [/nivell b/, 40], [/nivell c/, 30], [/promocio/, 20],
+  ];
+  function levelOf(n) {
+    let lv = 25;
+    for (const [re, v] of LEVELS) if (re.test(n)) { lv = v; break; }
+    if (/(^| )c ?c /.test(n)) lv += 3;          // Campionat de Catalunya > territorial
+    if (/ 1r any /.test(n)) lv -= 1;
+    return lv;
+  }
+
+  const clubCss = document.createElement('style');
+  clubCss.textContent = `
+    #bq-tools details.bq-more{border:0;background:none;margin:0 0 8px}
+    #bq-tools details.bq-more summary{padding:0;font-weight:400;font-size:12px;color:#1f4c78}
+    #bq-tools .bq-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;border-bottom:2px solid #1f4c78}
+    #bq-tools .bq-tab{border:0;background:#dde6ef;color:#1f4c78;padding:6px 12px;border-radius:5px 5px 0 0;font-size:13px;cursor:pointer}
+    #bq-tools .bq-tab.on{background:#1f4c78;color:#fff;font-weight:700}
+    #bq-tools .bq-opts{margin-top:10px;font-size:12px;color:#555}
+    #bq-tools .bq-opts select,#bq-tools .bq-opts input{flex:0 0 auto;min-width:0;width:auto;display:inline-block}
+    #bq-tools .bq-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-top:10px}
+    #bq-tools .bq-card{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px 10px}
+    #bq-tools .bq-card h4{margin:2px 0 6px;font-size:14px;color:#1f4c78}
+    #bq-tools .bq-card table{margin-top:0;font-size:12px}
+    #bq-tools .bq-card td{padding:3px 4px}`;
+  document.head.appendChild(clubCss);
+
+  makeTool('bq-tool-club', 'Club: rànquings, equips i rècords', `
+    <div class="bq-help">Tot el que ha passat en un club des de ${seasonLabel(FIRST_STATS_SEASON)}. Cerques una vegada i després canvies de pestanya.</div>
+    <div class="bq-row">
+      <input id="bqc-club" type="text" placeholder="Club o equip (ex: claret)" class="form-control input-sm" style="flex:2">
+      ${sexSel('bqc')}
+      ${ageSel('bqc')}
+      <button id="bqc-go" type="button" class="btn btn-default btn-sm">Cerca</button>
+      <button id="bqc-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
+    </div>
+    <details class="bq-more"><summary>Més filtres (temporada, territorial)</summary>
+      <div class="bq-row" style="margin-top:6px">${seasonSel('bqc')}${terrSel('bqc')}</div>
+    </details>
+    <div id="bqc-status" class="bq-status"></div>
+    <div id="bqc-clubs" style="font-size:12px;color:#666;margin-top:4px"></div>
+    <div id="bqc-tabs" class="bq-tabs" style="display:none">
+      <button type="button" class="bq-tab" data-tab="season">Millors temporades</button>
+      <button type="button" class="bq-tab" data-tab="career">Carrera al club</button>
+      <button type="button" class="bq-tab" data-tab="teams">Equips per edat</button>
+      <button type="button" class="bq-tab" data-tab="records">Rècords de partit</button>
+    </div>
+    <div id="bqc-opts" class="bq-opts"></div>
+    <div id="bqc-out"></div>`);
+
+  // Estat de la vista: pestanya activa i opcions de cada pestanya
+  const view = { tab: 'season', sort: 'ppg', min: 5, top: 50, csort: 'ppg', cmin: 10, mins: 1 };
+  const excludedClubs = new Set();
+  let clubData = null;
+
+  $('bqc-go').addEventListener('click', runClub);
+  $('bqc-stop').addEventListener('click', () => { stopFlag = true; });
+  $('bqc-club').addEventListener('keydown', (e) => { if (e.key === 'Enter') runClub(); });
+  $('bqc-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    view.tab = b.dataset.tab;
+    renderOpts(); renderClub();
+    if (view.tab === 'records') loadRecords();
+  });
+  $('bqc-clubs').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-club]');
+    if (!el) return;
+    const c = el.dataset.club;
+    excludedClubs.has(c) ? excludedClubs.delete(c) : excludedClubs.add(c);
+    renderClub();
+  });
+  // Opcions de la pestanya: es desen a "view" i només es repinta el resultat
+  $('bqc-opts').addEventListener('change', (e) => {
+    const k = e.target.dataset.k;
+    if (!k) return;
+    view[k] = e.target.tagName === 'SELECT' && isNaN(+e.target.value) ? e.target.value : Math.max(1, +e.target.value || 1);
+    renderClub();
+  });
+
+  const optSel = (k, opts) => `<select data-k="${k}" class="form-control input-sm">${opts.map(([v, l]) =>
+    `<option value="${v}"${String(view[k]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const optNum = (k, label) => `<label style="margin:0">${label}</label>
+    <input data-k="${k}" type="number" min="1" value="${view[k]}" class="form-control input-sm" style="width:64px">`;
+
+  function renderOpts() {
+    document.querySelectorAll('#bqc-tabs .bq-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === view.tab));
+    const sorts = [['ppg', 'Ordena per pts/partit'], ['pts', 'Ordena per punts totals'], ['pj', 'Ordena per partits']];
+    const o = $('bqc-opts');
+    if (view.tab === 'season') {
+      o.innerHTML = `<div class="bq-row">${optSel('sort', sorts)}${optNum('min', 'Mín. partits')}
+        ${optSel('top', [[25, 'Top 25'], [50, 'Top 50'], [100, 'Top 100'], [500, 'Top 500']])}</div>`;
+    } else if (view.tab === 'career') {
+      o.innerHTML = `<div class="bq-row">${optSel('csort', [...sorts, ['seasons', 'Ordena per temporades al club']])}
+        ${optNum('cmin', 'Mín. partits')}${optNum('mins', 'Mín. temporades')}
+        ${optSel('top', [[25, 'Top 25'], [50, 'Top 50'], [100, 'Top 100'], [500, 'Top 500']])}</div>`;
+    } else if (view.tab === 'teams') {
+      o.innerHTML = '<div>Per cada edat i temporada, els equips del club de més a menys nivell (el primer en negreta).</div>';
+    } else {
+      o.innerHTML = '<div>Rècords individuals (de les estadístiques de cada jugadora) i d\'equip (dels resultats de cada grup).</div>';
+    }
+  }
+
+  function newClubData() {
+    return {
+      bySeason: new Map(),   // season|uuid|teamId -> fila
+      career: new Map(),     // nomNormalitzat|club -> fila
+      teams: new Map(),      // season|teamId -> equip
+      clubs: new Map(),      // club normalitzat -> { label, n }
+      groups: new Map(),     // groupId -> { g, teams: Set(nom equip normalitzat) }
+      rec: null,             // rècords (es carreguen a part)
+    };
+  }
+
+  function addToClubData(D, g, d, clubTokens) {
+    const catN = ' ' + norm(g.cat) + ' ';
+    const age = ageOf(catN);
+    const level = levelOf(catN);
+    for (const [name, uuid, teamId, pj, pts] of d.p) {
+      const [teamName, club0] = d.teams[teamId] || ['', ''];
+      const club = club0 || TEAM_CLUB.get(norm(teamName)) || '';
+      if (!matches(' ' + norm(teamName + ' ' + club) + ' ', clubTokens)) continue;
+      // El mateix club pot sortir escrit diferent segons la temporada ("UNIÓ"/"UNIO")
+      const clubKey = norm(club || teamName);
+      const c = D.clubs.get(clubKey) || { label: club || teamName, n: 0 };
+      c.n++; D.clubs.set(clubKey, c);
+
+      const gr = D.groups.get(g.id) || { g, teams: new Map() };
+      gr.teams.set(norm(teamName), { teamId, teamName, club: clubKey });
+      D.groups.set(g.id, gr);
+
+      const tk = `${g.season}|${teamId}`;
+      const t = D.teams.get(tk) || { season: g.season, teamId, teamName, club: clubKey, age, cats: new Map() };
+      t.cats.set(g.cat, level); D.teams.set(tk, t);
+
+      if (!pj) continue;
+      const add = (map, key) => {
+        let r = map.get(key);
+        if (!r) {
+          r = { name, club: clubKey, season: g.season, gid: g.id, teamId, teamName, pj: 0, pts: 0,
+            cats: new Set(), teams: new Set(), seasons: new Set(), counted: new Set(), last: { season: g.season, teamId, uuid } };
+          map.set(key, r);
+        }
+        // Totals de temporada (API nova): cada temporada+equip només es compta una vegada
+        const ck = `${g.season}|${teamId}`;
+        if (!isSeasonTotal(teamId) || !r.counted.has(ck)) { r.pj += pj; r.pts += pts || 0; r.counted.add(ck); }
+        r.cats.add(g.cat); r.teams.add(teamName); r.seasons.add(g.season);
+        if (g.season > r.last.season) r.last = { season: g.season, teamId, uuid };
+      };
+      add(D.bySeason, `${g.season}|${uuid}|${teamId}`);
+      add(D.career, `${norm(name)}|${clubKey}`);
+    }
+  }
+
+  function renderClub() {
+    const D = clubData;
+    if (!D) return;
+    const out = $('bqc-out');
+
+    const cl = [...D.clubs.entries()].sort((a, b) => b[1].n - a[1].n).map(([c, info]) => {
+      const off = excludedClubs.has(c);
+      return `<span data-club="${esc(c)}" style="cursor:pointer;${off ? 'text-decoration:line-through;color:#aaa' : 'color:#1f4c78;text-decoration:underline dotted'}">${esc(info.label)}</span>`;
+    });
+    $('bqc-clubs').innerHTML = cl.length ? `Clubs inclosos (clica per descartar-ne): ${cl.join(' · ')}` : '';
+
+    if (view.tab === 'teams') { out.innerHTML = renderTeamsGrid(D); return; }
+    if (view.tab === 'records') { out.innerHTML = renderRecords(D); return; }
+
+    const career = view.tab === 'career';
+    const min = career ? view.cmin : view.min;
+    const minS = career ? view.mins : 1;
+    const sortBy = career ? view.csort : view.sort;
+    const val = (r) => (sortBy === 'pts' ? r.pts : sortBy === 'pj' ? r.pj : sortBy === 'seasons' ? r.seasons.size : r.pts / r.pj);
+    const list = [...(career ? D.career : D.bySeason).values()]
+      .filter((r) => r.pj >= min && r.seasons.size >= minS && !excludedClubs.has(r.club))
+      .sort((a, b) => val(b) - val(a) || b.pts / b.pj - a.pts / a.pj)
+      .slice(0, +view.top);
+
+    if (!list.length) { out.innerHTML = '<div class="bq-help" style="margin-top:10px">Cap jugador/a compleix els mínims.</div>'; return; }
+    out.innerHTML = `<table>
+      <thead><tr><th class="num">#</th><th>Jugador/a</th><th>Equip</th><th>${career ? 'Temporades' : 'Temporada'}</th><th>Categoria</th>
+        <th class="num">PJ</th><th class="num">Punts</th><th class="num">Pts/partit</th></tr></thead>
+      <tbody>${list.map((r, i) => {
+        const last = r.last;
+        const seasons = career
+          ? (r.seasons.size > 1 ? `${seasonLabel(Math.min(...r.seasons))} → ${seasonLabel(Math.max(...r.seasons))} <b>(${r.seasons.size})</b>` : seasonLabel(last.season))
+          : seasonLabel(r.season);
+        const teams = career ? [...r.teams].map(esc).join('<br>') : link(teamUrl(r.season, r.teamId, r.teamName), r.teamName, true);
+        return `<tr>
+          <td class="num">${i + 1}</td>
+          <td>${link(playerUrl(last.season, last.uuid, r.name, last.teamId), r.name)}</td>
+          <td>${teams}</td>
+          <td style="white-space:nowrap">${seasons}</td>
+          <td>${[...r.cats].map(esc).join('<br>')}</td>
+          <td class="num">${r.pj}</td>
+          <td class="num">${r.pts}</td>
+          <td class="num"><b>${fmt1(r.pts / r.pj)}</b></td>
+        </tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  // Graella: files = edat, columnes = temporada
+  function renderTeamsGrid(D) {
+    const teams = [...D.teams.values()].filter((t) => !excludedClubs.has(t.club));
+    if (!teams.length) return '<div class="bq-help" style="margin-top:10px">Cap equip.</div>';
+    const seasons = [...new Set(teams.map((t) => t.season))].sort((a, b) => b - a);
+    const ages = [...AGE_ORDER, 'altres'].filter((a) => teams.some((t) => t.age === a));
+    const ageLabel = (a) => (AGES[a] ? AGES[a].label : 'Altres');
+    const cell = (age, season) => {
+      const list = teams.filter((t) => t.age === age && t.season === season)
+        .map((t) => { const [cat, lv] = [...t.cats.entries()].sort((a, b) => b[1] - a[1])[0]; return { ...t, cat, lv }; })
+        .sort((a, b) => b.lv - a.lv || a.teamName.localeCompare(b.teamName));
+      if (!list.length) return '<td style="color:#bbb">–</td>';
+      return '<td>' + list.map((t, i) =>
+        `<div style="${i ? 'font-size:11px;color:#666;margin-top:4px' : ''}">` +
+        `${i ? '' : '<b>'}${link(teamUrl(t.season, t.teamId, t.teamName), t.teamName)}${i ? '' : '</b>'}` +
+        `<br><span style="font-size:11px;color:#555">${esc(t.cat)}</span></div>`).join('') + '</td>';
+    };
+    return `<div style="overflow-x:auto"><table>
+      <thead><tr><th>Edat</th>${seasons.map((s) => `<th>${seasonLabel(s)}</th>`).join('')}</tr></thead>
+      <tbody>${ages.map((a) => `<tr><td><b>${ageLabel(a)}</b></td>${seasons.map((s) => cell(a, s)).join('')}</tr>`).join('')}</tbody>
+    </table></div>
+    <div class="bq-help" style="margin-top:6px">El nivell es dedueix del nom de la categoria (Preferent › Interterritorial › Nivell A › B › C › Promoció;
+      Copa Catalunya › Primera › Segona › Tercera › Territorials), així que és aproximat.</div>`;
+  }
+
+  // ---------- Rècords de partit ----------
+  // Partits de cada jugadora amb un equip (punts, triples i valoració per partit)
+  // Partits d'una jugadora amb un equip.
+  // [data, rival, punts, triples, valoració, minuts, TL anotats, TL intents, faltes, titular, tirs de 2]
+  // A l'API nova no hi ha valoració ni titularitat: queden a null.
+  const loadEvolutive = async (season, uuid, teamId) => {
+    // Si ja hi ha els partits antics a la memòria cau (porten valoració i titularitat), es fan servir
+    const old = season < CURRENT ? await peekCache(`ev2:${uuid}|${teamId}`) : null;
+    if (old) return old;
+    return loadEvolutiveAny(season, uuid, teamId);
+  };
+  // API nova, jugadora + equip: partits (amb +/- a la posició 11) i tirs [x, y, encert 1/0, valor 2/3]
+  const loadPlayerTeam = (season, uuid, teamId) => {
+    const tu = TEAM_UUID.get(String(teamId));
+    if (!tu) return Promise.resolve(null);
+    return cached(`pt2:${uuid}|${tu}`, season, async () => {   // v2: també el resultat del partit
+      const j = await apiGet(`${MSSTATS}/players/${uuid}/teams/${tu}/stats`);
+      if (!j) return { ev: [], shots: [] };
+      return {
+        ev: (j.games || []).filter((g) => g.played !== false).map((g) => {
+          const a = g.accumulated || {};
+          const c = g.computed || {};
+          return [g.date || '', (g.opponent && g.opponent.name) || '', a.pts || 0, a.t3m || 0, null,
+            Math.round((c.seconds || 0) / 60), a.ftm || 0, a.fta || 0, a.fc || 0, null, a.t2m || 0,
+            c.onCourtPlusMinus == null ? null : c.onCourtPlusMinus,
+            g.teamPoints == null ? null : g.teamPoints, g.opponentPoints == null ? null : g.opponentPoints];
+        }),
+        shots: (j.shots || []).filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y) && !(x.x === 0 && x.y === 0))
+          .map((x) => [x.x, x.y, x.made ? 1 : 0, x.type === 'T3' ? 3 : 2]),
+      };
+    });
+  };
+  const loadEvolutiveAny = (season, uuid, teamId) => (TEAM_UUID.has(String(teamId))
+    ? loadPlayerTeam(season, uuid, teamId).then((d) => (d ? d.ev : []))
+    : loadEvolutiveOld(season, uuid, teamId));
+  const loadEvolutiveOld = (season, uuid, teamId) =>
+    cached(`ev2:${uuid}|${teamId}`, season, async () => {
+      if (oldApiGone) throw new GoneError('gone');
+      let j;
+      try { j = await apiGet(`${MSSTATS}/player-stats/federated/${uuid}/team/${teamId}`); }
+      catch (e) { if (e instanceof GoneError) oldApiGone = true; throw e; }
+      const ev = (j && j[teamId] && j[teamId].evolutiveStats) || [];
+      // [data, rival, punts, triples, valoració, minuts, TL anotats, TL intents, faltes, titular, tirs de 2]
+      return ev.map((x) => [x.matchDay || '', x.opponentTeamName || '', x.totalScore || 0, x.sumShotsOfThreeSuccessful || 0, x.sumValoration || 0,
+        x.timePlayed || 0, x.sumShotsOfOneSuccessful || 0, x.sumShotsOfOneAttempted || 0, x.sumFouls || 0, x.gamesStarter || 0, x.sumShotsOfTwoSuccessful || 0]);
+    });
+
+  // Resultats d'un grup, llegits de la seva pàgina de resultats (la de la web, amb captcha)
+  function parseResults(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const out = [];
+    doc.querySelectorAll('.shadowRow').forEach((b) => {
+      const rows = b.querySelectorAll('.col-md-10 > .row');
+      if (rows.length < 2) return;
+      const t = [...rows[0].querySelectorAll('.col-md-4')].map((x) => x.textContent.trim());
+      const s = [...rows[1].querySelectorAll('.col-md-4')].map((x) => x.textContent.trim());
+      const ls = parseInt(s[0], 10), vs = parseInt(s[2], 10);
+      if (t.length < 3 || isNaN(ls) || isNaN(vs)) return;
+      out.push([t[0], t[2], ls, vs, t[1]]);
+    });
+    return out;
+  }
+  const loadTeamGames = (season, teamUuid) =>
+    cached(`tg:${teamUuid}`, season, async () => {
+      const ts = await apiGet(`${MSSTATS}/teams/${teamUuid}/stats`);
+      return ((ts && ts.games) || []).filter((g) => g.teamPoints != null && g.opponentPoints != null)
+        .map((g) => [g.date || '', (g.opponent && g.opponent.name) || '', g.teamPoints, g.opponentPoints]);
+    });
+  const loadResults = (season, url, groupId) =>
+    cached(`res:${groupId}`, season, async () => {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      const html = await r.text();
+      if (/recaptcha\/verifica-v2|Verificaci[oó] de seguretat/i.test(html) || r.status === 403 || r.status === 429) throw new CaptchaError(url);
+      return parseResults(html);
+    });
+
+  async function loadRecords() {
+    const D = clubData;
+    if (!D || D.rec || running) return;
+    const status = (h) => { $('bqc-status').innerHTML = h; };
+    await runTool('bqc', async () => {
+      const rec = { ind: [], games: [], captcha: null, pending: true };
+      D.rec = rec;
+      renderClub();
+
+      // 1) Partits de cada jugadora (API d'estadístiques, sense captcha)
+      const rows = [...D.bySeason.values()];
+      let done = 0;
+      await pool(rows, async (r) => {
+        try {
+          await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName);
+          const ev = await loadEvolutive(r.season, r.last.uuid, r.teamId);
+          const cat = [...r.cats][0];
+          for (const [date, opp, pts, t3, val] of ev) {
+            rec.ind.push({ name: r.name, uuid: r.last.uuid, teamId: r.teamId, teamName: r.teamName, club: r.club, season: r.season, cat, date, opp, pts, t3, val });
+          }
+        } catch (e) { /* res */ }
+        done++;
+        if (done % 10 === 0) status(`Rècords: partits de jugadores ${done}/${rows.length}…`);
+        return false;
+      }, API_CONC);
+
+      // 2) Resultats dels grups on juga el club (pàgines de la web: a poc a poc, pel captcha)
+      const groups = [...D.groups.values()];
+      const seenTeamGames = new Set();   // cada equip (uuid) només aporta els seus partits una vegada
+      let gdone = 0;
+      await pool(groups, async ({ g, teams }) => {
+        let cachedBefore = mem.has(`res:${g.id}`);
+        try {
+          // Temporada actual: els resultats ja venen amb les plantilles (API nova). Passades: pàgina de resultats.
+          // Resultats de cada equip del club (API nova); si no hi són, pàgina de resultats (amb captcha)
+          let res = [];
+          cachedBefore = true;
+          for (const t of teams.values()) {
+            const tu = await ensureTeamUuid(g.season, g.id, t.teamId, t.teamName);
+            if (!tu || seenTeamGames.has(tu)) continue;
+            seenTeamGames.add(tu);
+            const list = await loadTeamGames(g.season, tu);
+            list.forEach(([date, opp, us, them]) => res.push([t.teamName, opp, us, them, date]));
+          }
+          if (!res.length) { cachedBefore = mem.has(`res:${g.id}`); res = await loadResults(g.season, g.url, g.id); }
+          for (const [loc, vis, ls, vs, date] of res) {
+            const L = teams.get(norm(loc)), V = teams.get(norm(vis));
+            const ours = L || V;
+            if (!ours || (L && V)) continue;         // derbis entre equips del club: no compten
+            const [us, them, opp] = L ? [ls, vs, vis] : [vs, ls, loc];
+            if (us + them < 20) continue;               // incompareixences (2-0, 20-0…)
+            rec.games.push({ season: g.season, cat: g.cat, teamName: ours.teamName, teamId: ours.teamId, club: ours.club, opp, us, them, date, url: g.url });
+          }
+        } catch (e) {
+          if (e instanceof CaptchaError) { rec.captcha = e.message; stopFlag = true; }
+        }
+        gdone++;
+        if (gdone % 3 === 0) status(`Rècords: resultats de grups ${gdone}/${groups.length}…`);
+        return !cachedBefore;
+      });
+
+      rec.pending = false;
+      renderClub();
+      status(rec.captcha
+        ? `La federació demana verificació per llegir els resultats. <a href="${esc(rec.captcha)}" target="_blank">Obre aquest grup</a>, fes el captcha i torna a obrir la pestanya de rècords (el que ja s'ha llegit no es torna a baixar).`
+        : `Rècords carregats: ${rec.ind.length} partits de jugadores i ${rec.games.length} partits d'equip.`);
+      // Si no s'ha pogut acabar (captcha o "Atura"), es deixa el parcial i es reintenta en tornar a obrir la pestanya
+      if (rec.captcha || stopFlag) { D.rec = null; D.recPartial = rec; }
+    });
+  }
+
+  function renderRecords(D) {
+    const rec = D.rec || D.recPartial;
+    if (!rec) return '<div class="bq-help" style="margin-top:10px">Carregant rècords…</div>';
+    const ind = rec.ind.filter((x) => !excludedClubs.has(x.club));
+    const games = rec.games.filter((x) => !excludedClubs.has(x.club));
+    const date = (d) => (d || '').slice(0, 10).split(/[-/]/).reverse().join('/').replace(/^(\d{4})\/(\d\d)\/(\d\d)$/, '$3/$2/$1');
+    const top = (arr, key, dir = -1) => [...arr].sort((a, b) => dir * (a[key] - b[key]) || (b.season - a.season)).slice(0, 10);
+    const card = (title, rows, render) => `<div class="bq-card"><h4>${title}</h4>${rows.length
+      ? `<table><tbody>${rows.map((x, i) => `<tr><td class="num" style="width:22px;color:#888">${i + 1}</td>${render(x)}</tr>`).join('')}</tbody></table>`
+      : '<div class="bq-help">Sense dades.</div>'}</div>`;
+    const indRow = (k, suf) => (x) => `<td class="num" style="width:44px"><b>${x[k]}</b>${suf}</td>
+      <td>${link(playerUrl(x.season, x.uuid, x.name, x.teamId), x.name)}<br>
+      <span style="color:#777">${esc(x.teamName)} vs ${esc(x.opp)} · ${date(x.date)}</span></td>`;
+    const gameRow = (val) => (x) => `<td class="num" style="width:44px"><b>${val(x)}</b></td>
+      <td><b>${esc(x.teamName)}</b> ${x.us}–${x.them} ${esc(x.opp)}<br>
+      <span style="color:#777">${seasonLabel(x.season)} · ${esc(x.cat)}${x.date ? ' · ' + esc(x.date.slice(0, 10)) : ''}</span></td>`;
+    const wins = games.filter((x) => x.us > x.them).map((x) => ({ ...x, m: x.us - x.them }));
+    const losses = games.filter((x) => x.us < x.them).map((x) => ({ ...x, m: x.them - x.us }));
+    const tot = games.map((x) => ({ ...x, t: x.us + x.them }));
+    return `${rec.pending ? '<div class="bq-help" style="margin-top:10px">Carregant… els rècords s\'actualitzen quan acaba.</div>' : ''}
+      <div class="bq-cards">
+        ${card('Més punts d\'una jugadora en un partit', top(ind, 'pts'), indRow('pts', ''))}
+        ${card('Més triples en un partit', top(ind.filter((x) => x.t3 > 0), 't3'), indRow('t3', ''))}
+        ${card('Més valoració en un partit', top(ind.filter((x) => x.val != null), 'val'), indRow('val', ''))}
+        ${card('Més punts d\'equip en un partit', top(games, 'us'), gameRow((x) => x.us))}
+        ${card('Menys punts d\'equip en un partit', top(games, 'us', 1), gameRow((x) => x.us))}
+        ${card('Victòries més àmplies', top(wins, 'm'), gameRow((x) => '+' + x.m))}
+        ${card('Derrotes més àmplies', top(losses, 'm'), gameRow((x) => '−' + x.m))}
+        ${card('Partits amb més punts (els dos equips)', top(tot, 't'), gameRow((x) => x.t))}
+      </div>
+      <div class="bq-help" style="margin-top:6px">Els rècords individuals surten de les estadístiques de cada jugadora; els d'equip, dels resultats de cada grup
+        (sense incompareixences ni derbis entre equips del mateix club).</div>`;
+  }
+
+  function runClub() {
+    const clubTokens = norm($('bqc-club').value).split(' ').filter(Boolean);
+    const status = (h) => { $('bqc-status').innerHTML = h; };
+    if (!clubTokens.length) return status('Escriu el nom del club o equip.');
+    const f = readFilters('bqc');
+
+    return runTool('bqc', async () => {
+      $('bqc-out').innerHTML = '';
+      $('bqc-clubs').innerHTML = '';
+      excludedClubs.clear();
+      clubData = newClubData();
+      $('bqc-tabs').style.display = '';
+      if (view.tab === 'records') view.tab = 'season';
+      renderOpts();
+      let lastPaint = 0;
+      const found = () => `${clubData.career.size} jugadors/es · ${clubData.teams.size} equips`;
+
+      const st = await scanGroups(f, (g, d) => {
+        addToClubData(clubData, g, d, clubTokens);
+        if (Date.now() - lastPaint > 1000) { lastPaint = Date.now(); renderClub(); }
+      }, (s, extra) => status(progressText(s, extra, found())));
+
+      renderClub();
+      status(doneText(st, found()));
+      // Enllaços a les pàgines noves per a les files de la memòria cau antiga (en segon pla)
+      const pend = [...clubData.bySeason.values()].filter((r) => !TEAM_UUID.has(String(r.teamId)));
+      const seen = new Set();
+      await pool(pend.filter((r) => { const k = r.gid + '|' + r.teamId; if (seen.has(k)) return false; seen.add(k); return true; }),
+        async (r) => { await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName); return false; }, API_CONC);
+      renderClub();
+    });
+  }
+
+  // ---------- Còpia de seguritat de la memòria cau (exportar / importar / esborrar) ----------
+  // Les temporades passades ja no es poden tornar a baixar: la memòria cau és l'única còpia.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* res */ }
+
+  async function idbAll() {
+    const out = {};
+    await new Promise((res, rej) => {
+      const r = indexedDB.open('fcbq-cercador', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onerror = () => rej(r.error);
+      r.onsuccess = () => {
+        const c = r.result.transaction('kv').objectStore('kv').openCursor();
+        c.onsuccess = (e) => { const cur = e.target.result; if (!cur) return res(); out[cur.key] = cur.value; cur.continue(); };
+        c.onerror = () => rej(c.error);
+      };
+    });
+    return out;
+  }
+
+  const foot = document.createElement('div');
+  foot.style.cssText = 'font-size:11px;text-align:right;margin:-4px 0 12px;color:#888';
+  foot.innerHTML = `
+    <a href="#" data-act="export" style="color:#1f4c78">Exporta la memòria cau</a> ·
+    <a href="#" data-act="import" style="color:#1f4c78">Importa una còpia</a> ·
+    <a href="#" data-act="clear" style="color:#888">Esborra la memòria cau</a>
+    <input type="file" accept=".json,application/json" style="display:none">
+    <div class="bq-cache-msg" style="margin-top:4px"></div>`;
+  const fileIn = foot.querySelector('input[type=file]');
+  const say = (h) => { foot.querySelector('.bq-cache-msg').innerHTML = h; };
+  const countByType = (data) => {
+    const c = {};
+    Object.keys(data).forEach((k) => { const p = String(k).split(':')[0]; c[p] = (c[p] || 0) + 1; });
+    return Object.entries(c).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  };
+
+  foot.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    e.preventDefault();
+    const act = a.dataset.act;
+    if (act === 'export') {
+      say('Preparant la còpia…');
+      try {
+        const data = await idbAll();
+        const json = JSON.stringify({ app: 'fcbq-cercador', exported: new Date().toISOString(), data });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        link.download = 'fcbq-cache-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(link); link.click(); link.remove();
+        say(`Còpia descarregada (${(json.length / 1e6).toFixed(1)} MB · ${countByType(data)}).`);
+      } catch (err) { say('No s\'ha pogut exportar: ' + esc(err.message)); }
+    } else if (act === 'import') {
+      fileIn.value = '';
+      fileIn.click();
+    } else if (act === 'clear') {
+      // Avís clar: el que no sigui de la temporada actual no es pot tornar a baixar
+      if (!confirmClear) {
+        confirmClear = true;
+        say('<b style="color:#c33">Atenció:</b> les temporades passades ja no es poden tornar a baixar de la federació. ' +
+          'Exporta abans una còpia. Torna a clicar "Esborra" per confirmar.');
+        setTimeout(() => { confirmClear = false; }, 8000);
+        return;
+      }
+      confirmClear = false;
+      mem.clear();
+      try { await idb.clear(); } catch (err) { /* res */ }
+      say('Memòria cau esborrada.');
+    }
+  });
+  let confirmClear = false;
+
+  // Importa: només afegeix el que falta o el que és més nou; mai esborra res
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    say('Llegint la còpia…');
+    try {
+      const j = JSON.parse(await f.text());
+      if (!j || j.app !== 'fcbq-cercador' || !j.data) throw new Error('aquest fitxer no és una còpia de l\'eina');
+      const current = await idbAll();
+      let added = 0, kept = 0;
+      const entries = Object.entries(j.data);
+      for (let i = 0; i < entries.length; i += 500) {
+        const chunk = entries.slice(i, i + 500).filter(([k, v]) => {
+          const cur = current[k];
+          if (cur && cur.t >= (v && v.t)) { kept++; return false; }
+          return true;
+        });
+        await Promise.all(chunk.map(([k, v]) => idb.set(k, v)));
+        added += chunk.length;
+        say(`Important… ${Math.min(i + 500, entries.length)}/${entries.length}`);
+      }
+      mem.clear();
+      say(`Còpia importada: ${added} entrades noves o actualitzades, ${kept} ja hi eren. (${countByType(j.data)})`);
+    } catch (err) { say('No s\'ha pogut importar: ' + esc(err.message)); }
+  });
+  tools.appendChild(foot);
+  }
+  /* ================= Seguint: equips i lligues seguides ================= */
+  // Abans era l'script "FCBQ · Seguint" (1.5): ara viu aquí. Pàgina del club, d'equip, de resultats i web basquet.
+  function seguint() {
+
+    const ESB_FALLBACK = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
+    const LIVE_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/results';
+    const CLOCK_URL = 'https://streaming.optimalwayconsulting.com/fcbq/streaming/match-id/';
+    const NAVY = '#014c78', TEAL = '#72efdd', RED = '#ff0021';
+    const LEAGUE_BEFORE_MIN = 60, LEAGUE_GRACE_MIN = 30;
+    const REFRESH_MS = 60000;
+
+    // ---------- storage ----------
+    // Claus amb prefix "sg:" (a l'script antic eren sense prefix; es passen amb seguintMigra)
+    const gget = (k, d) => { try { const v = GM_getValue('sg:' + k, null); return v == null ? d : JSON.parse(v); } catch { return d; } };
+    const gset = (k, v) => GM_setValue('sg:' + k, JSON.stringify(v));
+    const teams = () => gget('teams', {});
+    const leagues = () => gget('leagues', {});
+
+    // ---------- http ----------
+    const get = (url) => new Promise((res, rej) => {
+      if (url.startsWith('/')) { fetch(url, { credentials: 'same-origin' }).then(r => r.ok ? r.text() : rej(r.status)).then(res, rej); return; }
+      GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => r.status < 400 ? res(r.responseText) : rej(r.status), onerror: rej, ontimeout: rej });
+    });
+
+    // ---------- pont per a la web basquet (user15151515.github.io/basquet) ----------
+    // La web demana dades amb l'esdeveniment 'fcbq-req' i l'script les hi torna amb 'fcbq-res'
+    // (només de l'ESB i del directe de la Federació). 'fcbq-pong' passa els equips seguits.
+    if (location.hostname === 'user15151515.github.io') {
+      const send = (type, data) => document.dispatchEvent(new CustomEvent(type, { detail: JSON.stringify(data) }));
+      const hello = () => send('fcbq-pong', { teams: Object.values(teams()), esb: gget('esb', ESB_FALLBACK) });
+      document.addEventListener('fcbq-ping', hello);
+      document.addEventListener('fcbq-req', (e) => {
+        let q; try { q = JSON.parse(e.detail); } catch { return; }
+        const okUrl = typeof q.url === 'string' && /^https:\/\/(esb|streaming)\.optimalwayconsulting\.com\/fcbq\//.test(q.url);
+        if (!okUrl) return send('fcbq-res', { id: q.id, ok: false });
+        get(q.url).then(t => send('fcbq-res', { id: q.id, ok: true, t }), () => send('fcbq-res', { id: q.id, ok: false }));
+      });
+      hello();
+      return;
+    }
+
+    const decodeESB = (t) => {
+      t = t.trim();
+      if (t.startsWith('{') || t.startsWith('[')) return JSON.parse(t);
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/^"|"$/g, '')), c => c.charCodeAt(0))));
+    };
+    const detectESB = () => {
+      const hit = performance.getEntriesByType('resource').map(r => r.name)
+        .find(n => /esb\.optimalwayconsulting\.com\/fcbq\/\d+\/[^/]+\/Match\//.test(n));
+      return hit ? hit.split('/Match/')[0] : null;
+    };
+    async function esbGet(path) {
+      const base = gget('esb', ESB_FALLBACK);
+      try { return decodeESB(await get(base + path)); }
+      catch (e) {
+        for (let i = 0; i < 8; i++) {           // la clau pot haver canviat: agafa la que fa servir la web
+          const d = detectESB();
+          if (d && d !== base) { gset('esb', d); return decodeESB(await get(d + path)); }
+          await new Promise(r => setTimeout(r, 400));
+        }
+        throw e;
+      }
+    }
+
+    // ---------- utils ----------
+    const el = (tag, attrs = {}, ...kids) => {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else if (v != null && v !== false) e.setAttribute(k, v);
+      }
+      kids.flat().forEach(c => c != null && c !== false && e.append(c.nodeType ? c : String(c)));
+      return e;
+    };
+    const parseESBDate = (s) => { const [d, t = '00:00'] = s.split(' '); const [y, m, dd] = d.split('-'); const [h, mi] = t.split(':'); return new Date(+y, m - 1, +dd, +h, +mi).getTime(); };
+    const parseDMY = (s) => { const m = s.match(/(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? new Date(+m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
+    const DIES = ['Dg', 'Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds'];
+    const hm = (t) => new Date(t).toTimeString().slice(0, 5);
+    const dayLbl = (t) => { const d = new Date(t); return `${DIES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
+    const fmtDate = (t) => {
+      const a = new Date(); a.setHours(0, 0, 0, 0);
+      const b = new Date(t); b.setHours(0, 0, 0, 0);
+      const diff = Math.round((b - a) / 864e5);
+      return diff === 0 ? 'Avui ' + hm(t) : diff === 1 ? 'Demà ' + hm(t) : `${dayLbl(t)} · ${hm(t)}`;
+    };
+    const monday = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+    const titleCase = (s) => (s || '').toLowerCase().replace(/(^|[\s.\-(/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+
+    // ---------- css ----------
+    document.head.append(el('style', {}, `
+    .fs-star{cursor:pointer;color:${NAVY};opacity:.35;font-size:15px;margin-left:6px;user-select:none;transition:opacity .15s}
+    .fs-star:hover{opacity:.8}.fs-star.on{opacity:1;color:#f5b400}
+    .fs-star.big{font-size:.6em;vertical-align:middle;margin-left:10px}
+    #fs-panel{margin:10px 0 28px;font-family:Barlow,sans-serif}
+    #fs-panel h3{color:${NAVY};font-weight:700;margin:0 0 10px}
+    .fs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px}
+    .fs-card{border:1px solid #e3e8ec;border-radius:4px;overflow:hidden;background:#fff;transition:box-shadow .15s,transform .15s}
+    .fs-card:hover{box-shadow:0 3px 12px rgba(1,76,120,.15);transform:translateY(-1px)}
+    .fs-top{background:${NAVY};color:${TEAL};font-size:12.5px;font-weight:700;letter-spacing:.3px;padding:6px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-transform:uppercase;white-space:nowrap}
+    .fs-lbl{overflow:hidden;text-overflow:ellipsis;cursor:default;outline:none}
+    .fs-lbl[contenteditable=true]{background:rgba(255,255,255,.12);padding:0 4px;border-radius:2px;text-overflow:clip;cursor:text}
+    .fs-nav{display:flex;align-items:center;gap:6px}
+    .fs-nav b{cursor:pointer;opacity:.25;font-size:16px;line-height:1;padding:0 2px;transition:opacity .15s;user-select:none}
+    .fs-top:hover .fs-nav b{opacity:.6}.fs-nav b:hover{opacity:1!important}
+    .fs-nav i{font-style:normal}.fs-nav i.off{color:#fff;opacity:.6}
+    .fs-body{display:grid;grid-template-columns:40px 1fr auto 1fr 40px;align-items:center;gap:10px;padding:14px 12px;color:#333;text-decoration:none!important}
+    .fs-logo{width:40px;height:40px;border-radius:50%;object-fit:contain;background:#fff}
+    .fs-logo.e{visibility:hidden}
+    .fs-team{font-size:15px;font-weight:600;color:${NAVY};line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .fs-team.r{text-align:right}.fs-team.me{font-weight:800}
+    .fs-mid{text-align:center;min-width:110px}
+    .fs-score{font-size:32px;font-weight:700;color:#333;line-height:1;white-space:nowrap}
+    .fs-score .w{color:${NAVY}}.fs-score .l{color:#9aa5ad}
+    .fs-time{font-size:17px;font-weight:700;color:${NAVY};white-space:nowrap}
+    .fs-sub{font-size:12.5px;color:#888;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+    .fs-live{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:${RED};margin-top:4px}
+    .fs-clk{color:#555;font-weight:700;margin-left:2px;padding-left:7px;border-left:1px solid #ddd;font-variant-numeric:tabular-nums}
+    .fs-live i{width:9px;height:9px;border-radius:50%;background:${RED};animation:fsP 1.4s infinite}
+    @keyframes fsP{0%{box-shadow:0 0 0 0 rgba(255,0,33,.6)}70%{box-shadow:0 0 0 7px rgba(255,0,33,0)}100%{box-shadow:0 0 0 0 rgba(255,0,33,0)}}
+    .fs-lg{margin-top:20px}
+    .fs-lg-h{font-size:13.5px;font-weight:700;color:${NAVY};text-transform:uppercase;margin:0 0 8px;display:flex;align-items:center}
+    .fs-lg-h .fs-lbl[contenteditable=true]{background:#eef3f6}
+    .fs-ld{height:3px;background:linear-gradient(90deg,transparent,${TEAL},transparent);background-size:200% 100%;animation:fsL 1s linear infinite;border-radius:2px}
+    @keyframes fsL{0%{background-position:100% 0}100%{background-position:-100% 0}}
+    section#react>div>div:first-child{cursor:pointer;position:relative}
+    section#react>div>div:first-child::after{content:'▾';position:absolute;right:4px;top:50%;transform:translateY(-50%);color:${NAVY};opacity:.35;font-size:16px;transition:transform .2s}
+    section#react.fs-col>div>div:first-child::after{transform:translateY(-50%) rotate(-90deg)}
+    section#react.fs-col>div>div:not(:first-child){display:none!important}
+    .fs-rs{color:${RED};font-weight:700;font-variant-numeric:tabular-nums}
+    .fs-rclk{font-size:14px;font-weight:700;color:#555;margin-top:2px;font-variant-numeric:tabular-nums}`));
+
+    // ---------- comuns ----------
+    function star(isOn, onToggle, tip) {
+      const s = el('span', { class: 'fs-star' + (isOn ? ' on' : ''), title: tip }, isOn ? '★' : '☆');
+      s.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const on = onToggle();
+        s.classList.toggle('on', on); s.textContent = on ? '★' : '☆';
+      });
+      return s;
+    }
+    const toggleIn = (key, id, obj) => { const all = gget(key, {}); if (all[id]) delete all[id]; else all[id] = obj; gset(key, all); return !!all[id]; };
+    const setAlias = (key, id, alias) => { const all = gget(key, {}); if (!all[id]) return; if (alias) all[id].alias = alias; else delete all[id].alias; gset(key, all); };
+
+    let editing = false;
+    function editable(text, onSave) {
+      const s = el('span', { class: 'fs-lbl', title: text }, text);
+      s.addEventListener('dblclick', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        editing = true;
+        const before = s.textContent;
+        s.contentEditable = 'true'; s.focus();
+        document.getSelection().selectAllChildren(s);
+        const done = (ok) => {
+          s.contentEditable = 'false'; editing = false;
+          s.removeEventListener('keydown', key); s.removeEventListener('blur', blur);
+          if (ok) onSave(s.textContent.replace(/\s+/g, ' ').trim()); else s.textContent = before;
+        };
+        const key = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); done(true); } if (ev.key === 'Escape') done(false); };
+        const blur = () => done(true);
+        s.addEventListener('keydown', key); s.addEventListener('blur', blur);
+      });
+      return s;
+    }
+
+    const clubPage = document.getElementById('club-page');
+    if (location.pathname.startsWith('/competicions/resultats/')) initResults();
+    else if (clubPage) initClub(clubPage); else initTeam();
+
+    // =====================================================================
+    // PÀGINA DE RESULTATS / CALENDARI: marcador dels partits EN DIRECTE
+    // =====================================================================
+    function initResults() {
+      const rows = [...document.querySelectorAll('.row.rowJornada')].map(r => {
+        const a = r.querySelector('a[href*="/estadistica/directe/"]');
+        const sc = r.querySelector('.rowJornada.fs-38');
+        if (!a || !sc || sc.children.length !== 3) return null;
+        const box = (c) => c.querySelector('div') || c;
+        const clk = el('div', { class: 'fs-rclk' });
+        a.append(clk);
+        return { ad: a.getAttribute('href').match(/directe\/(\d+)/)[1], l: box(sc.children[0]), v: box(sc.children[2]), clk };
+      }).filter(Boolean);
+      if (!rows.length) return;
+
+      let timer = null;
+      async function tick() {
+        timer = null;
+        let live = {};
+        try { live = JSON.parse(await get(LIVE_URL)) || {}; } catch { }
+        await Promise.all(rows.map(async (r) => {
+          const lv = live[r.ad];
+          let c = null;
+          try {
+            const j = JSON.parse(await get(CLOCK_URL + r.ad));
+            if (j && j.matchTime) c = { p: j.period || j.score?.period, m: j.matchTime.minute, s: j.matchTime.second };
+          } catch { }
+          if (lv && lv.scoreLocal != null) {
+            r.l.textContent = lv.scoreLocal; r.v.textContent = lv.scoreVisitor;
+            r.l.classList.add('fs-rs'); r.v.classList.add('fs-rs');
+          }
+          if (c && c.p) {
+            const q = c.p <= 4 ? 'Q' + c.p : (c.p === 5 ? 'PR' : 'PR' + (c.p - 4));
+            r.clk.textContent = `${q} ${c.m ?? 0}:${String(c.s ?? 0).padStart(2, '0')}`;
+          }
+        }));
+        if (!document.hidden) timer = setTimeout(tick, 30000);
+      }
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) tick(); });
+      tick();
+    }
+
+    // =====================================================================
+    // PÀGINA D'EQUIP
+    // =====================================================================
+    function initTeam() {
+      const cal = document.querySelector('a[href*="/partits/calendari_equip_mensual/"]');
+      const res = [...document.querySelectorAll('a[href*="/competicions/resultats/"]')].find(a => /Veure resultats/i.test(a.textContent));
+      const h = document.querySelector('.row.notranslate h2') || document.querySelector('h1');
+      if (!cal || !h) return;
+      const [, club, teamId] = cal.getAttribute('href').match(/calendari_equip_mensual\/(\d+)\/(\d+)/) || [];
+      if (!club) return;
+      const [name, cat = ''] = h.textContent.replace(/\s+/g, ' ').trim().split('|').map(s => s.trim());
+      const t = { id: teamId, name, cat: cat.toUpperCase(), club };
+      const big = star(!!teams()[teamId], () => toggleIn('teams', teamId, t), 'Seguir equip');
+      big.classList.add('big');
+      h.append(big);
+
+      if (res) {
+        const g = res.getAttribute('href').match(/resultats\/(\d+)/)[1];
+        const phaseEl = res.closest('div')?.previousElementSibling;
+        const phase = phaseEl ? phaseEl.textContent.replace(/\s+/g, ' ').replace(/:\s*$/, '').replace(/\s*-\s*/g, ' ').trim() : '';
+        const l = { g, name: [cat.toUpperCase(), phase].filter(Boolean).join(' · '), club, team: teamId };
+        res.parentElement.append(star(!!leagues()[g], () => toggleIn('leagues', g, l), 'Seguir lliga'));
+      }
+    }
+
+    // =====================================================================
+    // PÀGINA DE CLUB
+    // =====================================================================
+    function initClub(root) {
+      const club = (location.pathname.match(/\/club\/(\d+)/) || [])[1];
+      if (!club) return;
+
+      // --- plegar "Partits en directe" (natiu) ---
+      const sec = document.getElementById('react');
+      if (sec) {
+        if (gget('liveCollapsed', false)) sec.classList.add('fs-col');
+        sec.addEventListener('click', (e) => {
+          const title = sec.firstElementChild?.firstElementChild;
+          if (title && title.contains(e.target)) gset('liveCollapsed', sec.classList.toggle('fs-col'));
+        });
+      }
+
+      // --- estrelles només als equips ja seguits ---
+      const eqH = [...root.querySelectorAll('h3')].find(h => h.textContent.trim() === 'Equips');
+      const followed = teams();
+      if (eqH) eqH.parentElement.querySelectorAll('a[href*="/equip/"]').forEach(a => {
+        const id = a.getAttribute('href').match(/equip\/(\d+)/)[1];
+        if (!followed[id]) return;
+        const t = followed[id];
+        a.after(star(true, () => { const on = toggleIn('teams', id, t); refresh(); return on; }, 'Deixar de seguir'));
+      });
+
+      const panel = el('div', { id: 'fs-panel', class: 'col-md-12' });
+      (document.getElementById('lineSpace') || root.children[1]).after(panel);
+
+      const cacheKey = 'cache_' + club;
+      let state = gget(cacheKey, null) || { teams: {}, leagues: {}, live: {} };
+      const offs = {};          // desplaçament de setmana per equip (no es desa)
+      let timer = null, busy = false;
+
+      // ---------- dades ----------
+      const slim = (m) => ({
+        d: parseESBDate(m.matchDay), ad: m.adGameId, uuid: m.matchCallUuid, st: m.state,
+        ln: m.nameLocalTeam, vn: m.nameVisitorTeam, li: m.idLocalTeam, vi: m.idVisitorTeam,
+        ls: m.localScore, vs: m.visitorScore, ll: m.localClubLogo, vl: m.visitorClubLogo,
+        g: m.idGroup, j: m.numMatchDay, f: m.nameField, cat: m.nameCategory
+      });
+
+      async function fetchLeague(g) {
+        const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+        const jk = 'jorn_' + g;
+        let jorn = gget(jk, null);
+        const near = (list) => list.filter(o => Math.abs(o.d - Date.now()) <= 4 * 864e5).map(o => o.n);
+        let wanted, docs = [];
+        if (jorn && Date.now() - jorn.ts < 7 * 864e5) {
+          wanted = near(jorn.list);
+          if (!wanted.length) return [];
+          docs = await Promise.all(wanted.map(n => get(`/competicions/resultats/${g}/${n}`).then(h => [n, parse(h)])));
+        } else {
+          const first = parse(await get(`/competicions/resultats/${g}`));
+          const sel = [...first.querySelectorAll('select')].find(s => [...s.options].some(o => /^Jornada \d+/.test(o.text)));
+          const list = sel ? [...sel.options].filter(o => /^Jornada \d+/.test(o.text)).map(o => ({ n: o.value, d: parseDMY(o.text), sel: o.selected })) : [];
+          gset(jk, { ts: Date.now(), list: list.map(({ n, d }) => ({ n, d })) });
+          const cur = list.find(o => o.sel)?.n;
+          wanted = near(list).filter(n => n !== cur);
+          docs = [[cur, first], ...await Promise.all(wanted.map(n => get(`/competicions/resultats/${g}/${n}`).then(h => [n, parse(h)])))];
+        }
+        const rows = new Map();
+        for (const [jn, doc] of docs) for (const r of doc.querySelectorAll('.row.rowJornada')) {
+          const line = r.querySelector('.rowJornada.col-md-12');
+          if (!line || line.children.length !== 3) continue;
+          const [lc, mc, vc] = line.children;
+          const idOf = (c) => (c.querySelector('a')?.getAttribute('href')?.match(/(\d+)$/) || [])[1];
+          const imgs = r.querySelectorAll('img.circle-img, img');
+          const liveA = r.querySelector('a[href*="/estadistica/directe/"]');
+          const scores = [...r.querySelectorAll('.col-md-10 > .row')].slice(1).map(x => x.textContent.replace(/\s+/g, ' ').trim()).join(' ');
+          const row = {
+            j: jn, ln: lc.textContent.trim(), vn: vc.textContent.trim(), li: idOf(lc), vi: idOf(vc),
+            ad: liveA ? liveA.getAttribute('href').match(/directe\/(\d+)/)[1] : null,
+            live: !!liveA || /EN DIRECTE/i.test(mc.textContent),
+            fin: /\d+\s+\d+/.test(scores), d: parseDMY(mc.textContent),
+            ll: imgs[0]?.getAttribute('src') || null, vl: imgs[imgs.length - 1]?.getAttribute('src') || null
+          };
+          rows.set(row.ln + '|' + row.vn, row);
+        }
+        return [...rows.values()];
+      }
+
+      async function refresh() {
+        if (busy) return; busy = true;
+        const myTeams = Object.values(teams()).filter(t => t.club === club);
+        const myLeagues = Object.values(leagues()).filter(l => l.club === club);
+        try {
+          if (!myTeams.length && !myLeagues.length) { panel.replaceChildren(); return; }
+          if (!panel.childElementCount) panel.replaceChildren(el('div', { class: 'fs-ld' }));
+          const [live, tData, lData] = await Promise.all([
+            get(LIVE_URL).then(JSON.parse).catch(() => state.live || {}),
+            Promise.all(myTeams.map(t => esbGet(`/Match/getByTeamAllSeason/${t.id}`)
+              .then(j => (j.messageData || []).filter(m => m.matchDay).map(slim)).catch(() => state.teams[t.id] || []))),
+            Promise.all(myLeagues.map(l => fetchLeague(l.g).catch(() => state.leagues[l.g] || [])))
+          ]);
+          state = { live, teams: {}, leagues: {}, clock: {} };
+          myTeams.forEach((t, i) => state.teams[t.id] = tData[i]);
+          myLeagues.forEach((l, i) => state.leagues[l.g] = lData[i]);
+          // quart i temps dels partits en directe
+          const liveIds = new Set([
+            ...Object.values(state.teams).flat().filter(m => m.ad && live[m.ad] && m.st !== '1').map(m => m.ad),
+            ...Object.values(state.leagues).flat().filter(m => m.live && m.ad).map(m => m.ad)]);
+          await Promise.all([...liveIds].map(id => get(CLOCK_URL + id).then(JSON.parse).then(j => {
+            if (j && j.matchTime) state.clock[id] = { p: j.period || j.score?.period, m: j.matchTime.minute, s: j.matchTime.second };
+          }).catch(() => {})));
+          gset(cacheKey, state);
+        } finally { busy = false; }
+        if (!editing) draw();
+        clearTimeout(timer); timer = null;
+        const anyLive = Object.keys(state.clock || {}).length > 0;
+        if (needsRefresh()) timer = setTimeout(() => document.hidden ? (timer = null) : refresh(), anyLive ? 30000 : REFRESH_MS);
+      }
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) refresh(); });
+
+      function needsRefresh() {
+        const now = Date.now();
+        if (Object.values(state.leagues).some(rows => rows.length)) return true; // jornada de lliga en curs
+        return Object.values(state.teams).flat().some(m => m.st !== '1' && m.d - now < 3 * 3600e3 && now - m.d < 4 * 3600e3);
+      }
+
+      // ---------- equips: setmanes ----------
+      function teamWeek(list, id) {
+        const weeks = [...new Set(list.map(m => monday(m.d)))].sort((a, b) => a - b);
+        if (!weeks.length) return null;
+        const thisW = monday(Date.now());
+        let cur = weeks.findIndex(w => w >= thisW);
+        if (cur < 0) cur = weeks.length - 1;
+        const idx = Math.max(0, Math.min(weeks.length - 1, cur + (offs[id] || 0)));
+        offs[id] = idx - cur;
+        return { ms: list.filter(m => monday(m.d) === weeks[idx]).sort((a, b) => a.d - b.d), prev: idx > 0, next: idx < weeks.length - 1, moved: idx !== cur };
+      }
+
+      // ---------- pintar ----------
+      const logo = (src) => src ? el('img', { class: 'fs-logo', src, loading: 'lazy', onerror: (e) => e.target.classList.add('e') }) : el('span', { class: 'fs-logo e' });
+      function score(a, b, final) {
+        a = a ?? '-'; b = b ?? '-';
+        const c = (x, y) => final && x !== '-' ? (+x > +y ? 'w' : +x < +y ? 'l' : '') : '';
+        return el('div', { class: 'fs-score' }, el('span', { class: c(a, b) }, a), ' – ', el('span', { class: c(b, a) }, b));
+      }
+      const clockTxt = (c) => {
+        if (!c || !c.p) return null;
+        const q = c.p <= 4 ? 'Q' + c.p : (c.p === 5 ? 'PR' : 'PR' + (c.p - 4));
+        return `${q} ${c.m ?? 0}:${String(c.s ?? 0).padStart(2, '0')}`;
+      };
+      const liveMid = (lv, ad) => {
+        const c = clockTxt(state.clock && state.clock[ad]);
+        return [score(lv ? lv.scoreLocal : '-', lv ? lv.scoreVisitor : '-', false),
+          el('div', { class: 'fs-live' }, el('i'), 'EN DIRECTE', c && el('span', { class: 'fs-clk' }, c))];
+      };
+      const body = (href, m, mid, meId) => el('a', { class: 'fs-body', href },
+        logo(m.ll), el('div', { class: 'fs-team' + (meId && m.li === meId ? ' me' : ''), title: m.ln }, m.ln),
+        el('div', { class: 'fs-mid' }, mid),
+        el('div', { class: 'fs-team r' + (meId && m.vi === meId ? ' me' : ''), title: m.vn }, m.vn), logo(m.vl));
+
+      function teamCard(m, t, wk) {
+        const lv = m.ad && state.live[m.ad];
+        const fin = m.st === '1' || (m.ls != null && m.vs != null && !lv);
+        let href, mid;
+        if (lv && !fin) { href = `/estadistica/directe/${m.ad}`; mid = liveMid(lv, m.ad); }
+        else if (fin) {
+          href = m.uuid ? `/estadistica/partit/${m.uuid}` : `/competicions/resultats/${m.g}/${m.j}`;
+          mid = [score(m.ls, m.vs, true), el('div', { class: 'fs-sub' }, dayLbl(m.d))];
+        } else {
+          href = `/competicions/resultats/${m.g}/${m.j}`;
+          mid = [el('div', { class: 'fs-time' }, fmtDate(m.d)), el('div', { class: 'fs-sub', title: m.f || '' }, titleCase(m.f))];
+        }
+        const go = (d) => (e) => { e.preventDefault(); offs[t.id] = (offs[t.id] || 0) + d; draw(); };
+        return el('div', { class: 'fs-card' },
+          el('div', { class: 'fs-top' },
+            editable(t.alias || t.cat || m.cat || t.name, (v) => { setAlias('teams', t.id, v); draw(); }),
+            el('span', { class: 'fs-nav' },
+              wk.prev && el('b', { title: 'Anterior', onclick: go(-1) }, '‹'),
+              el('i', { class: wk.moved ? 'off' : '' }, m.j ? 'J' + m.j : ''),
+              wk.next && el('b', { title: 'Següent', onclick: go(1) }, '›'))),
+          body(href, m, mid, t.id));
+      }
+
+      function leagueCard(m, g) {
+        const lv = m.ad && state.live[m.ad];
+        const href = m.ad ? `/estadistica/directe/${m.ad}` : `/competicions/resultats/${g}${m.j ? '/' + m.j : ''}`;
+        const mid = m.live ? liveMid(lv, m.ad)
+          : [el('div', { class: 'fs-time' }, m.d ? hm(m.d) : ''), el('div', { class: 'fs-sub' }, m.d ? `en ${Math.max(0, Math.round((m.d - Date.now()) / 60000))} min` : '')];
+        return el('div', { class: 'fs-card' }, body(href, m, mid, null));
+      }
+
+      function draw() {
+        const myTeams = Object.values(teams()).filter(t => t.club === club);
+        const myLeagues = Object.values(leagues()).filter(l => l.club === club);
+        if (!myTeams.length && !myLeagues.length) { panel.replaceChildren(); return; }
+        const now = Date.now();
+        const followedIds = new Set(myTeams.map(t => t.id));
+
+        const cards = [];
+        for (const t of myTeams) {
+          const list = state.teams[t.id];
+          if (!list) continue;
+          const wk = teamWeek(list, t.id);
+          if (wk) wk.ms.forEach(m => cards.push(teamCard(m, t, wk)));
+        }
+
+        const blocks = [];
+        for (const l of myLeagues) {
+          const ms = (state.leagues[l.g] || []).filter(m => {
+            if (followedIds.has(m.li) || followedIds.has(m.vi)) return false;
+            if (m.live) return true;
+            if (m.fin || !m.d) return false;
+            const mins = (m.d - now) / 60000;
+            return mins <= LEAGUE_BEFORE_MIN && mins >= -LEAGUE_GRACE_MIN;
+          }).sort((a, b) => (b.live - a.live) || (a.d - b.d));
+          if (!ms.length) continue;
+          blocks.push(el('div', { class: 'fs-lg' },
+            el('div', { class: 'fs-lg-h' },
+              editable(l.alias || l.name, (v) => { setAlias('leagues', l.g, v); draw(); }),
+              star(true, () => { const on = toggleIn('leagues', l.g, l); draw(); return on; }, 'Deixar de seguir')),
+            el('div', { class: 'fs-grid' }, ms.map(m => leagueCard(m, l.g)))));
+        }
+
+        if (!cards.length && !blocks.length) {
+          if (!Object.keys(state.teams).length && busy) return; // primera càrrega en curs
+          panel.replaceChildren(); return;
+        }
+        panel.replaceChildren(el('h3', {}, 'Seguint'), cards.length ? el('div', { class: 'fs-grid' }, cards) : null, ...blocks);
+      }
+
+      draw();      // instantani amb la darrera dada guardada
+      refresh();   // i actualitza
+    }
+  }
+  /* ================= Exportar per a IA (pàgina d'equip) ================= */
+  // Botó discret "⇩ IA" al títol de l'equip: baixa un Markdown amb la lliga (classificació, calendari i
+  // resultats, de l'ESB públic), el meu equip (plantilla, jugadora a jugadora i partit a partit) i cada rival
+  // (plantilla i partits). Peticions a l'API d'estadístiques d'una en una, amb pausa, i memòria cau de 6 h.
+  // A /estadistica/equip/UUID es desen les respostes que la pàgina mateixa carrega (p. ex. quintets): s'afegeixen.
+  function iaCapture(url, j) {
+    const m = location.pathname.match(/^\/estadistica\/equip\/([0-9a-f-]{36})/i);
+    if (!m || !/msstats\.optimalwayconsulting\.com/.test(String(url))) return;
+    try {
+      const k = 'iaeq:' + m[1], cur = GM_getValue(k, null) || { at: 0, r: {} };
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '');
+      if (/\/players\/[^/]+\/teams\//.test(path)) return;   // fitxes individuals: ja es demanen a l'exportació
+      cur.r[path] = j; cur.at = Date.now();
+      GM_setValue(k, cur);
+    } catch (_) { /* res */ }
+  }
+
+  function exportIA() {
+    const cal = document.querySelector('a[href*="/partits/calendari_equip_mensual/"]');
+    const h = document.querySelector('.row.notranslate h2') || document.querySelector('h1');
+    const resLinks = [...document.querySelectorAll('a[href*="/competicions/resultats/"]')].filter(a => /Veure resultats/i.test(a.textContent));
+    if (!cal || !h || !resLinks.length || document.getElementById('ia-exp')) return;
+    const teamId = (cal.getAttribute('href').match(/calendari_equip_mensual\/\d+\/(\d+)/) || [])[1];
+    const groupId = resLinks.map(a => +(a.getAttribute('href').match(/resultats\/(\d+)/) || [])[1]).filter(Boolean).sort((a, b) => b - a)[0];
+    if (!teamId || !groupId) return;
+    const [teamTitle, catTitle = ''] = h.textContent.replace(/[★☆]/g, '').replace(/\s+/g, ' ').trim().split('|').map(s => s.trim());
+
+    const btn = document.createElement('span');
+    btn.id = 'ia-exp'; btn.textContent = '⇩ IA'; btn.title = 'Exportar lliga i equip per a IA (Markdown)';
+    btn.style.cssText = 'cursor:pointer;color:#014c78;opacity:.35;font-size:.42em;font-weight:700;margin-left:10px;vertical-align:middle;user-select:none;transition:opacity .15s;letter-spacing:.5px';
+    btn.addEventListener('mouseenter', () => { btn.style.opacity = '.85'; });
+    btn.addEventListener('mouseleave', () => { if (!busy) btn.style.opacity = '.35'; });
+    h.append(btn);
+
+    let busy = false;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const MS = 'https://msstats.optimalwayconsulting.com/v1/fcbq';
+    const ESB0 = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
+    const esbBase = () => { try { const v = JSON.parse(GM_getValue('sg:esb', 'null')); return typeof v === 'string' && v ? v : ESB0; } catch (_) { return ESB0; } };
+    const TTL = 6 * 3600 * 1000;
+
+    // Avís de progrés, verd i discret a baix a la dreta
+    function say(text, ok = true, stay = true) {
+      let el = document.getElementById('ia-pill');
+      if (!el) {
+        el = document.createElement('div'); el.id = 'ia-pill';
+        el.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.35 system-ui,sans-serif;color:#fff;padding:7px 11px;border-radius:6px;opacity:.94;max-width:320px;transition:opacity .6s;box-shadow:0 2px 8px rgba(0,0,0,.2)';
+        document.body.appendChild(el);
+      }
+      el.textContent = text; el.style.background = ok ? '#1d7a3a' : '#8a3b17'; el.style.opacity = '.94';
+      clearTimeout(el.__t);
+      if (!stay) el.__t = setTimeout(() => { el.style.opacity = '0'; }, ok ? 6000 : 12000);
+    }
+
+    async function fetchT(url, opts = {}, ms = 20000) {
+      const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+      try { return await fetch(url, { ...opts, signal: ac.signal }); } finally { clearTimeout(t); }
+    }
+    async function esb(path) {
+      for (let i = 0; i < 3; i++) {
+        try {
+          // GM_xmlhttpRequest: l'ESB no dona permís CORS a la web
+          const r = await new Promise((res, rej) => GM_xmlhttpRequest({ method: 'GET', url: `${esbBase()}/${path}`, timeout: 20000, onload: res, onerror: rej, ontimeout: rej }));
+          if (r.status === 200) {
+            const t = String(r.responseText || '').trim();
+            const j = t.startsWith('{') ? JSON.parse(t) : JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/^"|"$/g, '')), c => c.charCodeAt(0))));
+            if (j && j.result === 'OK') return j.messageData;
+          }
+        } catch (_) { /* torna-hi */ }
+        await sleep(800 * (i + 1));
+      }
+      throw new Error("no s'han pogut llegir els resultats de la lliga");
+    }
+
+    // API d'estadístiques: d'una en una, 300 ms entre peticions, sense insistir
+    let token = null, last = 0;
+    async function jwt() {
+      const d = document.querySelector('[data-jwt]');
+      if (d && d.getAttribute('data-jwt')) return (token = d.getAttribute('data-jwt'));
+      const r = await fetchT('/jwt.php', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }, 15000);
+      const j = r.status === 200 ? await r.json().catch(() => null) : null;
+      if (!j || !j.token) throw new Error("no s'ha pogut obtenir l'accés a les estadístiques (recarrega la pàgina i torna-hi)");
+      return (token = j.token);
+    }
+    async function ms(path, fresh) {
+      const key = 'ia:' + path, c = GM_getValue(key, null);
+      if (!fresh && c && Date.now() - c.at < TTL) return c.j;
+      for (let i = 0; i < 3; i++) {
+        if (!token) await jwt();
+        const wait = 300 - (Date.now() - last); if (wait > 0) await sleep(wait);
+        last = Date.now();
+        let r;
+        try { r = await fetchT(MS + path, { headers: { Authorization: 'Bearer ' + token } }); } catch (_) { await sleep(1500 * (i + 1)); continue; }
+        if (r.status === 401) { token = null; continue; }
+        if (r.status === 403 || r.status === 404 || r.status === 500) return null;   // sense estadística pública
+        if (r.ok) { const j = await r.json(); try { GM_setValue(key, { at: Date.now(), j }); } catch (_) { /* massa gran */ } return j; }
+        await sleep(2000 * (i + 1));
+      }
+      return null;
+    }
+    function prune() {
+      for (const k of GM_listValues()) if (k.startsWith('ia:')) { const v = GM_getValue(k, null); if (!v || Date.now() - v.at > 2 * 864e5) GM_deleteValue(k); }
+    }
+
+    // ---------- format ----------
+    const md = s => String(s == null ? '' : s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+    // Taula Markdown; les columnes buides a totes les files no surten
+    const table = (head, rows) => {
+      if (!rows.length) return '_(sense dades)_';
+      const keep = head.map((_, c) => rows.some(r => md(r[c]) !== ''));
+      const f = r => r.filter((_, c) => keep[c]);
+      return ['| ' + f(head).join(' | ') + ' |', '|' + f(head).map(() => '---').join('|') + '|', ...rows.map(r => '| ' + f(r).map(md).join(' | ') + ' |')].join('\n');
+    };
+    const n1 = x => (x == null || !isFinite(x)) ? '' : (Math.round(x * 10) / 10).toString();
+    const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '';
+    const num = v => (typeof v === 'number' && isFinite(v)) ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : null);
+    const LBL = { pts: 'PTS', t2m: 'T2C', t2a: 'T2I', t3m: 'T3C', t3a: 'T3I', ftm: 'TLC', fta: 'TLI', fc: 'FC', fr: 'FR', fp: 'FC', fouls: 'FC', reb: 'REB', ast: 'AST', stl: 'REC', blk: 'TAP', tov: 'PER', val: 'VAL', onCourtPlusMinus: '+/−' };
+    const ORDER = ['pts', 't2m', 't2a', 't3m', 't3a', 'ftm', 'fta', 'fc', 'fr', 'reb', 'ast', 'stl', 'blk', 'tov', 'val'];
+    const statKeys = (list, pick) => {
+      const ks = new Set();
+      list.forEach(x => { const o = pick(x) || {}; for (const [k, v] of Object.entries(o)) if (num(v) != null) ks.add(k); });
+      return [...ks].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    };
+    const dorsal = x => x.dorsal ?? x.number ?? x.shirtNumber ?? x.jersey ?? '';
+    const mins = sec => sec == null ? '' : Math.round(sec / 60);
+    const dmy = s => { const m = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] && m[4] + m[5] !== '0000' ? ' ' + m[4] + ':' + m[5] : ''}` : md(s); };
+
+    function rosterTable(ts) {
+      const R = (ts && ts.roster) || [];
+      const accK = statKeys(R, x => x.totals && x.totals.accumulated);
+      const cmpK = statKeys(R, x => x.totals && x.totals.computed).filter(k => k !== 'seconds');
+      const head = ['Jugadora', 'Dorsal', 'PJ', 'MIN', 'MIN/PJ', 'PTS/PJ', ...accK.map(k => LBL[k] || k), 'T2%', 'T3%', 'TL%', ...cmpK.map(k => LBL[k] || k)];
+      const rows = R.map(x => {
+        const a = (x.totals && x.totals.accumulated) || {}, c = (x.totals && x.totals.computed) || {}, pj = x.gamesPlayed || 0;
+        return [x.name, dorsal(x), pj, mins(c.seconds), pj ? n1(c.seconds / 60 / pj) : '', pj ? n1((a.pts || 0) / pj) : '',
+          ...accK.map(k => a[k] ?? ''), pct(a.t2m, a.t2a), pct(a.t3m, a.t3a), pct(a.ftm, a.fta), ...cmpK.map(k => num(c[k]) == null ? '' : n1(num(c[k])))];
+      }).sort((p, q) => (+q[5] || 0) - (+p[5] || 0));
+      return table(head, rows);
+    }
+    function gamesTable(ts) {
+      const G = ((ts && ts.games) || []).filter(g => g.teamPoints != null && g.opponentPoints != null);
+      return table(['Data', 'Rival', 'Casa/Fora', 'Resultat', 'G/P', 'Dif'], G.map(g => [dmy(g.date), g.opponent && g.opponent.name, g.isLocal === true || g.home === true ? 'Casa' : g.isLocal === false || g.home === false ? 'Fora' : '',
+        `${g.teamPoints}-${g.opponentPoints}`, g.teamPoints > g.opponentPoints ? 'G' : g.teamPoints < g.opponentPoints ? 'P' : 'E', g.teamPoints - g.opponentPoints]));
+    }
+    function teamTotals(ts) {
+      const t = ts && (ts.totals || (ts.team && ts.team.totals));
+      if (!t) return '';
+      const out = [];
+      for (const part of ['accumulated', 'computed', 'averages', 'average']) {
+        const o = t[part]; if (!o || typeof o !== 'object') continue;
+        const ks = Object.keys(o).filter(k => num(o[k]) != null);
+        if (ks.length) out.push(`- ${part}: ` + ks.map(k => `${LBL[k] || k} ${n1(num(o[k]))}`).join(', '));
+      }
+      return out.join('\n');
+    }
+    function playerGames(pj) {
+      const G = ((pj && pj.games) || []).filter(g => g.played !== false);
+      const accK = statKeys(G, g => g.accumulated);
+      const head = ['Data', 'Rival', 'Resultat', 'MIN', ...accK.map(k => LBL[k] || k), '+/−'];
+      const rows = G.map(g => {
+        const a = g.accumulated || {}, c = g.computed || {};
+        return [dmy(g.date), g.opponent && g.opponent.name, g.teamPoints != null ? `${g.teamPoints}-${g.opponentPoints}` : '', mins(c.seconds), ...accK.map(k => a[k] ?? ''), c.onCourtPlusMinus ?? ''];
+      });
+      let s = table(head, rows);
+      const S = ((pj && pj.shots) || []);
+      if (S.length) {
+        const by = v => S.filter(x => (x.type === 'T3') === (v === 3));
+        const m = arr => arr.filter(x => x.made).length;
+        s += `\n\nTirs amb posició: ${S.length} (T2 ${m(by(2))}/${by(2).length}, T3 ${m(by(3))}/${by(3).length}).`;
+      }
+      return s;
+    }
+
+    async function run() {
+      busy = true; btn.style.opacity = '.85'; btn.textContent = '⇩ IA…';
+      try {
+        prune();
+        say('Exportant: lliga…');
+        // 1) Lliga (ESB públic): cada consulta porta 2 jornades
+        const first = await esb(`FCBQWeb/resultats/${groupId}`);
+        const G = first.group || {}, total = +first.totalRounds || Object.keys(first.rounds || {}).length;
+        const rounds = {};
+        const addR = d => { for (const [k, v] of Object.entries((d && d.rounds) || {})) if (v.matches && Object.keys(v.matches).length) rounds[k] = v; };
+        addR(first);
+        for (let r = 1; r <= total; r += 2) {
+          if (rounds[r] && (r + 1 > total || rounds[r + 1])) continue;
+          say(`Exportant: jornades ${r}/${total}…`);
+          addR(await esb(`FCBQWeb/resultats/${groupId}/${r}`));
+          await sleep(250);
+        }
+        for (let r = 1; r <= total; r++) if (!rounds[r] && first.rounds && first.rounds[r]) rounds[r] = first.rounds[r];
+        const standing = (first.standing || []).slice().sort((a, b) => +a.position - +b.position);
+
+        // 2) Equips del grup amb uuid
+        let gs = null;
+        if (G.groupUuid) { say('Exportant: equips del grup…'); gs = await ms(`/groups/${G.groupUuid}/stats`); }
+        const gTeams = ((gs && gs.teams) || []).filter(t => t && t.uuid);
+        const uuidOf = name => { const n = norm(name); const t = gTeams.find(x => norm(x.name) === n) || gTeams.find(x => norm(x.name).startsWith(n) || n.startsWith(norm(x.name))); return t && t.uuid; };
+        const mine = standing.find(s => String(s.idTeam) === String(teamId));
+        const myName = (mine && mine.teamName) || teamTitle;
+        const myUuid = uuidOf(myName);
+        const list = standing.length ? standing.map(s => ({ id: s.idTeam, name: s.teamName, uuid: uuidOf(s.teamName) })) : gTeams.map(t => ({ id: null, name: t.name, uuid: t.uuid }));
+        for (const t of gTeams) if (!list.some(x => x.uuid === t.uuid)) list.push({ id: null, name: t.name, uuid: t.uuid });   // equips que no surten a la classificació
+
+        // 3) Estadístiques de cada equip (1 petició per equip)
+        const TS = {};
+        let i = 0;
+        for (const t of list) {
+          i++; if (!t.uuid) continue;
+          say(`Exportant: equips ${i}/${list.length}…`);
+          TS[t.uuid] = await ms(`/teams/${t.uuid}/stats`, t.uuid === myUuid);
+        }
+        // 4) El meu equip: partit a partit de cada jugadora
+        const PJ = {};
+        const myTs = myUuid && TS[myUuid];
+        const R = (myTs && myTs.roster) || [];
+        i = 0;
+        for (const p of R) {
+          i++; if (!p.uuid) continue;
+          say(`Exportant: jugadores ${i}/${R.length}…`);
+          PJ[p.uuid] = await ms(`/players/${p.uuid}/teams/${myUuid}/stats`, true);
+        }
+        const extra = myUuid ? GM_getValue('iaeq:' + myUuid, null) : null;
+
+        // ---------- Markdown ----------
+        const now = new Date();
+        const L = [];
+        const season = G.season ? `${G.season}-${String(+G.season + 1).slice(2)}` : '';
+        L.push(`# ${G.categoryName || catTitle} · ${G.competitionName || ''} · Grup ${md(G.nameGroup || G.numGroup || '')}`.replace(/ · $/, ''));
+        L.push('');
+        L.push(`Exportat el ${now.toLocaleString('ca-ES')} des de basquetcatala.cat (Federació Catalana de Bàsquet). Temporada ${season}. Jornada actual: ${first.lastRound || '?'} de ${total}.`);
+        L.push('');
+        L.push('Abreviatures: PJ partits jugats, MIN minuts, PTS punts, T2C/T2I tirs de 2 anotats/intentats, T3C/T3I triples anotats/intentats, TLC/TLI tirs lliures anotats/intentats, FC faltes comeses, FR faltes rebudes, +/− diferència de punts amb la jugadora a pista, G/P guanyat/perdut, PF/PC punts a favor/en contra. Les estadístiques individuals són les de la Federació (acta digital) i poden no tenir tots els partits.');
+        L.push('');
+        L.push(`## Classificació (després de la jornada ${standing[0] ? standing[0].jornada : '?'})`);
+        L.push('');
+        L.push(table(['Pos', 'Equip', 'PJ', 'G', 'P', 'NP', 'PF', 'PC', 'Dif', 'Punts', 'Últims partits (recent primer)'], standing.map(s => [s.position, s.teamName, s.matchPlayed, s.matchWin, s.matchLost, s.matchNotPresent, s.matchScoreFavour, s.matchScoreAgainst,
+          (+s.matchScoreFavour) - (+s.matchScoreAgainst), s.standingScore, String(s.recentStreak || '').split(';').filter(Boolean).map(x => +x > 0 ? 'G' : +x < 0 ? 'P' : 'E').join(' ')])));
+        L.push('');
+        L.push('## Calendari i resultats');
+        for (let r = 1; r <= total; r++) {
+          const rd = rounds[r]; if (!rd) continue;
+          const M = Object.values(rd.matches || {}).sort((a, b) => String(a.matchDay).localeCompare(String(b.matchDay)));
+          L.push('');
+          L.push(`### Jornada ${r}${rd.date ? ' · ' + dmy(rd.date) : ''}`);
+          L.push('');
+          if (!M.length) { L.push('_(sense partits publicats)_'); continue; }
+          const playing = new Set(M.flatMap(m => [String(m.idLocalTeam), String(m.idVisitorTeam)]));
+          L.push(table(['Data i hora', 'Local', 'Resultat', 'Visitant', 'Pista'], M.map(m => {
+            const sc = m.localScore != null && m.visitorScore != null ? `${m.localScore}-${m.visitorScore}` : (m.state === '0' ? 'pendent' : '');
+            return [dmy(m.matchDay), m.nameLocalTeam, sc + (m.typeResult && m.typeResult !== 'D' ? ` (${m.typeResult})` : ''), m.nameVisitorTeam, [m.nameField, m.nameTown].filter(Boolean).join(', ')];
+          })));
+          const rest = standing.filter(s => !playing.has(String(s.idTeam))).map(s => s.teamName);
+          if (rest.length && rest.length < 3) { L.push(''); L.push(`Descansa: ${rest.join(', ')}`); }
+        }
+        if ((first.playoffs || []).length) { L.push(''); L.push('## Play-off'); L.push(''); L.push('```json'); L.push(JSON.stringify(first.playoffs)); L.push('```'); }
+
+        const teamSection = (t, isMe) => {
+          const ts = t.uuid && TS[t.uuid];
+          const st = standing.find(s => String(s.idTeam) === String(t.id));
+          L.push('');
+          L.push(`${isMe ? '## Equip: ' : '### '}${t.name}${ts && ts.header && ts.header.club && ts.header.club.name ? ' (' + ts.header.club.name + ')' : ''}`);
+          L.push('');
+          if (st) L.push(`${st.position}a posició · ${st.matchWin}-${st.matchLost} · PF ${st.matchScoreFavour} · PC ${st.matchScoreAgainst} · ${st.standingScore} punts`);
+          if (!ts) { L.push(''); L.push('_(sense estadístiques públiques)_'); return; }
+          const tot = teamTotals(ts);
+          if (tot) { L.push(''); L.push('Totals de l\'equip:'); L.push(tot); }
+          L.push(''); L.push(isMe ? '### Plantilla i estadístiques individuals (temporada)' : '#### Plantilla'); L.push('');
+          L.push(rosterTable(ts));
+          L.push(''); L.push(isMe ? '### Partits' : '#### Partits'); L.push('');
+          L.push(gamesTable(ts));
+        };
+        const me = list.find(t => t.uuid && t.uuid === myUuid) || { id: teamId, name: myName, uuid: myUuid };
+        teamSection(me, true);
+        if (R.length) {
+          L.push(''); L.push('### Partit a partit de cada jugadora');
+          for (const p of R) {
+            L.push(''); L.push(`#### ${p.name}${dorsal(p) !== '' ? ' (#' + dorsal(p) + ')' : ''}`); L.push('');
+            L.push(PJ[p.uuid] ? playerGames(PJ[p.uuid]) : '_(sense dades)_');
+          }
+        }
+        L.push(''); L.push('## Altres equips del grup');
+        for (const t of list) if (!(t.uuid && t.uuid === myUuid) && String(t.id) !== String(teamId)) teamSection(t, false);
+
+        L.push(''); L.push(`## Annex: dades completes de ${myName} (JSON de la Federació)`);
+        L.push(''); L.push('Inclou tot el que dona l\'API per a aquest equip, per si hi ha camps que no surten a les taules.');
+        if (myTs) { L.push(''); L.push('```json'); L.push(JSON.stringify(myTs)); L.push('```'); }
+        if (extra && extra.r && Object.keys(extra.r).length) {
+          L.push(''); L.push(`Dades de la pàgina d'estadístiques de l'equip (quintets, etc.), desades el ${new Date(extra.at).toLocaleString('ca-ES')}:`);
+          for (const [p, j] of Object.entries(extra.r)) { if (p.replace(/\?.*$/, '').endsWith(`/teams/${myUuid}/stats`)) continue; L.push(''); L.push('`' + p + '`'); L.push('```json'); L.push(JSON.stringify(j)); L.push('```'); }
+        }
+        if (gs) { L.push(''); L.push('### Estadístiques del grup (JSON)'); L.push(''); L.push('```json'); L.push(JSON.stringify(gs)); L.push('```'); }
+        const text = L.join('\n') + '\n';
+
+        const fname = `lliga-${groupId}-${now.toISOString().slice(0, 10)}.md`;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+        a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        let copied = false;
+        try { if (typeof GM_setClipboard === 'function') { GM_setClipboard(text, 'text'); copied = true; } } catch (_) { /* res */ }
+        const noStats = !myTs ? ' (sense estadístiques de l\'equip)' : '';
+        say(`✓ Exportat ${fname}${copied ? ' i copiat' : ''}${noStats}`, true, false);
+      } catch (e) {
+        say('No s\'ha pogut exportar: ' + (e && e.message || e), false, false);
+      } finally {
+        busy = false; btn.textContent = '⇩ IA'; btn.style.opacity = '.35';
+      }
+    }
+    btn.addEventListener('click', () => { if (!busy) run(); });
+  }
+})();

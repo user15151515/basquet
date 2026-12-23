@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partit</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e4b75'/%3E%3Cpath d='M12 10l10 6-10 6z' fill='%239feddd'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+.bqbar{background:#0b4a7b;color:#fff;font:600 15px/1 Barlow,system-ui,"Segoe UI",sans-serif;letter-spacing:.02em}
+.bqbar .in{padding:0 20px;height:44px;display:flex;align-items:center;gap:24px}
+.bqbar a{color:#fff;text-decoration:none}
+.bqbar .bqbr{display:flex;align-items:center;gap:10px}
+.bqbar .bqbr i{width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e4b75'/%3E%3Cg fill='none' stroke='%239feddd' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='9.5'/%3E%3Cpath d='M16 6.5v19M6.5 16h19M9.3 9.3c3.4 3.4 3.4 10 0 13.4M22.7 9.3c-3.4 3.4-3.4 10 0 13.4'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+.bqbar nav{display:flex;gap:20px;align-self:stretch}
+.bqbar nav a{display:flex;align-items:center;color:#b9cde0;font-weight:500;border-bottom:2px solid transparent;border-top:2px solid transparent}
+.bqbar nav a:hover{color:#fff}
+.bqbar nav a.on{color:#fff;border-bottom-color:#ffc233}
+.bqbar .x{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.bqbar .x span{color:#b9cde0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.bqbar .in{gap:16px;padding:0 14px}.bqbar nav{gap:14px}.bqbar .x span{display:none}}
+:root{--navy:#0b4a7b;--navy2:#083a61;--yel:#ffc233;--teal:#e8f8f5;--bg:#f5f7fa;--line:#dde4ec;--ink:#0b2f4d;--ink2:#4b6178;--ink3:#8697a8;--acc:#ffc233}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,"Segoe UI",sans-serif}
+#tsel{display:none;background:transparent;color:#fff;border:1px solid #ffffff40;border-radius:5px;padding:5px 8px;font:600 14px Barlow,sans-serif;cursor:pointer}
+#tsel.on{display:block}#tsel option{color:#0b1f3a}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 18px 40px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+h1{margin:0;font:700 30px/1.1 Barlow,sans-serif;color:var(--navy);letter-spacing:.005em}
+h1 .r{display:inline-block;margin:0 6px;font-variant-numeric:tabular-nums}
+.dt{color:var(--ink2);font:600 15px/1 Barlow,sans-serif}
+/* vídeo */
+#stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
+#stage:fullscreen{border-radius:0;aspect-ratio:auto}
+#yt{position:absolute;left:0;width:100%;border:0;pointer-events:none;will-change:transform;transition:transform .16s cubic-bezier(.25,.8,.3,1)}
+#stage.drag #yt{transition:none}
+#hit{position:absolute;inset:0;z-index:3;cursor:pointer}
+#cover{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:#111;cursor:pointer;transition:opacity .3s}
+#cover.off{opacity:0;pointer-events:none}
+#cvi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cover::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.25),rgba(0,0,0,.6))}
+#cover .cv{position:relative;display:flex;align-items:center;justify-content:center;gap:clamp(24px,7vw,90px);width:100%}
+#cover .lgx{display:flex;flex-direction:column;align-items:center;gap:10px;width:clamp(90px,20%,200px);color:#fff;font:700 clamp(13px,1.6vw,19px)/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;text-align:center;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+#cover .lgx img{width:clamp(56px,11vw,130px);height:clamp(56px,11vw,130px);object-fit:contain;filter:drop-shadow(0 4px 14px rgba(0,0,0,.5))}
+#cover .ytp{display:flex;width:clamp(54px,7vw,72px)}
+#cover .ytp svg{width:100%;height:auto}
+#cover .ytp .bg{fill:#212121;fill-opacity:.85;transition:fill .15s,fill-opacity .15s}
+#cover:hover .ytp .bg{fill:#f00;fill-opacity:1}
+#ctl{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;padding:22px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;opacity:0;transition:opacity .25s}
+#stage:hover #ctl,#stage.paused #ctl{opacity:1}
+#ctl button{background:none;border:0;padding:4px;cursor:pointer;display:flex}
+#ctl svg{width:22px;height:22px;fill:#fff}
+#ctl button.txt{font:700 14px/22px Barlow,sans-serif;color:#fff;min-width:34px;justify-content:center}
+#ctl button:hover svg,#ctl button.txt:hover{opacity:.8}
+#zr{position:absolute;right:12px;top:12px;z-index:5;display:none;background:rgba(0,0,0,.6);color:#fff;font:600 12.5px/1 Barlow,sans-serif;padding:7px 10px;border-radius:5px;cursor:pointer}
+#stage.zoom #zr{display:block}
+#stage.zoom #hit{cursor:grab}
+#sbp{position:absolute;right:12px;bottom:58px;z-index:7;display:none;flex-direction:column;gap:9px;background:#fff;color:var(--ink);border-radius:8px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:500 14px/1.2 Barlow,sans-serif;min-width:210px}
+#sbp.on{display:flex}
+#sbp label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#sbp input[type=checkbox]{accent-color:var(--navy);width:15px;height:15px}
+#sbp .rg{display:flex;align-items:center;gap:10px}
+#sbp .rg input{flex:1;accent-color:var(--navy)}
+#sbp p{margin:0;color:var(--ink3);font-size:12.5px}
+#sbp button{align-self:flex-start;background:none;border:1px solid var(--line);border-radius:5px;padding:5px 10px;font:600 13px Barlow,sans-serif;color:var(--navy);cursor:pointer}
+#sb.drag{pointer-events:auto;cursor:move}
+#sb.nolg .lg{display:none}
+#sb.noq .ex{display:none}
+#ctl .tm{font:600 13px/1 Barlow,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bar{flex:1;height:14px;display:flex;align-items:center;cursor:pointer}
+#bar{height:22px}
+#trk{position:relative;width:100%;height:5px;border-radius:3px;background:rgba(255,255,255,.3)}
+#barf{position:absolute;left:0;top:0;bottom:0;background:rgba(255,255,255,.85);border-radius:3px}
+#trk .mk{position:absolute;top:-5px;width:4px;height:15px;margin-left:-2px;border-radius:2px;background:var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.35);cursor:pointer}
+#trk .mk:hover{transform:scaleY(1.25)}
+#trk .mk::after{content:attr(data-l);position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:var(--c);color:#fff;font:700 11px/1 Barlow,sans-serif;padding:4px 6px;border-radius:3px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
+#trk .mk:hover::after{opacity:1}
+#trk .qm{position:absolute;top:-2px;width:2px;height:9px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+/* barra sota el vídeo: contínua, amb les etiquetes en una sola fila */
+#tl{position:relative;height:42px;margin-top:12px;user-select:none}
+#tl:empty{display:none}
+#tl .tr{position:absolute;left:0;right:0;top:28px;height:8px;border-radius:4px;background:var(--line);cursor:pointer;overflow:hidden}
+#tl .pf{position:absolute;left:0;top:0;bottom:0;background:#b9c7d6;pointer-events:none}
+#tl .q{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink2);pointer-events:none}
+#tl .k{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--c);pointer-events:none}
+#tl svg{position:absolute;left:0;top:15px;width:100%;height:13px;pointer-events:none;overflow:visible}
+#tl .lb{position:absolute;top:0;font:700 11px/15px Barlow,sans-serif;padding:0 5px;border-radius:3px;background:var(--c);color:#fff;white-space:nowrap;cursor:pointer;letter-spacing:.02em}
+#tl .lb:hover{filter:brightness(1.1)}
+#tl .ph{position:absolute;top:24px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:var(--navy);pointer-events:none}
+/* marcador */
+#sb{position:absolute;left:2%;top:4%;z-index:4;transform-origin:0 0;display:none;pointer-events:none;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;color:#fff;text-transform:uppercase;letter-spacing:.03em}
+#sb .clip{position:relative;overflow:hidden;border-radius:3px;display:flex;height:42px;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+#sb .face{display:flex;align-items:stretch;transition:transform .55s cubic-bezier(.2,.9,.25,1),opacity .55s}
+#sb .face.a{position:absolute;inset:0;transform:translateY(100%);opacity:0;background:linear-gradient(#20242c,#12151a);align-items:center;justify-content:center;gap:12px;padding:0 16px;white-space:nowrap}
+#sb .face.a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--tc)}
+#sb.alt .face.m{transform:translateY(-100%);opacity:0}
+#sb.alt .face.a{transform:none;opacity:1}
+#sb .tm{position:relative;display:flex;align-items:center;gap:9px;padding:0 12px;background:linear-gradient(#20242c,#12151a)}
+#sb .tm::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--tc)}
+#sb .tm.v{flex-direction:row-reverse}
+#sb .lg{width:28px;height:28px;object-fit:contain}
+#sb .nm{font-size:17px;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sb .sc{display:flex;align-items:center;justify-content:center;min-width:46px;padding:0 6px;background:#f4f5f7;color:#0d0f13;font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:0}
+#sb .sc.l{border-right:1px solid #cfd3da}
+#sb .ex{white-space:nowrap;display:flex;align-items:center;gap:10px;padding:0 12px;background:#0b0d10;font-size:16px;font-variant-numeric:tabular-nums;border-left:1px solid #2a2f38}
+#sb .face.a .cb{width:14px;height:14px;border-radius:2px;background:var(--tc)}
+#sb .face.a .pn,#sb .face.a .pp{font-size:21px;font-weight:700}
+#sb .face.a .pp{color:#ffcf3f;font-variant-numeric:tabular-nums}
+#sb .sc.flash{animation:scFlash 1.1s ease-out}
+@keyframes scFlash{0%{background:#ffcf3f;transform:scale(1.18)}35%{background:#ffcf3f;transform:scale(1.05)}100%{background:#f4f5f7;transform:none}}
+/* temporada */
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:26px}
+.lay.multi{grid-template-columns:225px minmax(0,1fr) 290px}
+.wrap{max-width:1500px}
+#chron{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none;padding-top:4px}
+#chron::-webkit-scrollbar{display:none}
+#chron .ch{position:sticky;top:0;z-index:1}
+#flt{display:flex;flex-wrap:wrap;gap:6px}
+#flt button{border:1.5px solid var(--c,var(--navy));background:#fff;color:var(--c,var(--navy));border-radius:4px;padding:4px 9px;font:700 12.5px/1 Barlow,sans-serif;cursor:pointer;letter-spacing:.02em}
+#flt button.on{background:var(--c,var(--navy));color:#fff}
+#only{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:13.5px;color:var(--ink2);cursor:pointer}
+#only input{accent-color:var(--navy)}
+aside{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none;padding-top:4px}
+aside::-webkit-scrollbar{display:none}
+.mi{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:8px 2px 8px 12px;margin:0 0 2px;cursor:pointer;color:var(--ink2);font:600 17px/1.2 Barlow,sans-serif}
+.mi:hover{color:var(--navy)}
+.mi.on{border-left-color:var(--yel);color:var(--navy);font-weight:700}
+.mi .j{min-width:28px;font-size:13px;color:var(--ink3);font-weight:600}
+.mi b{flex:1;min-width:0;font:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .r{font:inherit;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mi .r.w{color:#15803d}.mi .r.l{color:#dc2626}
+.mg{margin:0 0 6px}
+.mg>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:8px 4px 8px 2px;border-bottom:1px solid var(--line);margin-bottom:4px;color:var(--navy);font:700 13px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;user-select:none}
+.mg>summary::-webkit-details-marker{display:none}
+.mg>summary::before{content:'';width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.mg[open]>summary::before{transform:rotate(90deg)}
+.mg>summary .n{margin-left:auto;color:var(--ink3);font-weight:600;letter-spacing:0}
+#msel{width:100%;margin-bottom:14px;background:#fff;color:var(--navy);border:1px solid var(--line);border-radius:6px;padding:10px;font:600 15px Barlow,sans-serif}
+/* línia de temps */
+/* cronologia */
+.ch{display:grid;grid-template-columns:52px 1fr auto;gap:12px;padding:10px 12px;background:var(--navy);color:#fff;border-radius:4px 4px 0 0;font:700 13px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.05em}
+.vt{display:flex;gap:2px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.vt button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:700 14px/1 Barlow,sans-serif;color:var(--ink3);cursor:pointer}
+.vt button.on{color:var(--navy);border-bottom-color:var(--navy)}
+#afl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#afl button{border:1.5px solid var(--navy);background:#fff;color:var(--navy);border-radius:4px;padding:4px 9px;font:700 12.5px/1 Barlow,sans-serif;cursor:pointer}
+#afl button.on{background:var(--navy);color:#fff}
+#alist{display:flex;flex-direction:column;background:#fff}
+.av{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.av:hover{background:#d6f3ee}
+.av .q{color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums;font-size:13.5px}
+.av .w{font-weight:600}.av .l{color:var(--ink2)}
+.av.r .w{color:var(--ink2);font-weight:500}
+.av.me .w,.av.ma .w{color:var(--navy);font-weight:700}
+.av .s{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600}
+.av.sc .s{color:var(--ink);font-weight:700}
+.av.nv{cursor:default;opacity:.45}.av.nv:hover{background:none}
+.av.ng{cursor:default;opacity:.4}.av.ng:hover{background:none}
+.ngt{margin-left:5px;font-size:12px;font-weight:700;color:#dc2626}
+.av.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+#trk .sg{position:absolute;top:0;bottom:0;background:var(--yel);opacity:.85;border-radius:2px}
+.iv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.iv:hover{background:#d6f3ee}.iv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.iv.nv{opacity:.45;cursor:default}.iv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+#ep{margin-left:auto;display:flex;align-items:center;gap:7px;font:600 12.5px/1 Barlow,sans-serif;color:var(--ink3);cursor:pointer;user-select:none}
+#ep.on{color:var(--navy)}
+#ep input{appearance:none;-webkit-appearance:none;width:26px;height:15px;border-radius:8px;background:#cfd8e2;position:relative;cursor:pointer;margin:0;transition:background .15s}
+#ep input::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:transform .15s}
+#ep input:checked{background:var(--navy)}
+#ep input:checked::after{transform:translateX(11px)}
+#chron.pop{position:absolute;top:14px;right:14px;z-index:6;width:340px;max-height:62%;overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;padding:8px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:block;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .18s,transform .18s}
+#stage.lsOn #chron.pop{opacity:1;transform:none;pointer-events:auto}
+#fbox{display:none}
+#fbox.on{display:block;margin-bottom:14px}
+aside #fbox.on{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.fh{font:700 12px/1 Barlow,sans-serif;color:var(--ink3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px}
+.mh{padding:14px 12px 7px;font:700 15px/1.2 Barlow,sans-serif;color:var(--navy);background:var(--bg);display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.mh .j{font-size:12.5px;color:var(--ink3)}.mh .r{margin-left:auto;font-variant-numeric:tabular-nums}
+.mh .r.w{color:#15803d}.mh .r.l{color:#dc2626}
+.mh.cur{color:var(--navy)}.mh.cur::before{content:"";width:3px;align-self:stretch;background:var(--yel);margin:-2px 2px -2px -12px}
+.ch span:last-child{text-align:right}
+#list{display:flex;flex-direction:column;background:#fff}
+.mv{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 12px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.mv:nth-child(even){background:var(--teal)}
+.mv:hover{background:#d6f3ee}
+.mv.cur{background:#fff6dc;box-shadow:inset 4px 0 0 var(--yel)}
+.mv.sel{box-shadow:inset 0 0 0 2px #d4a017;border-radius:3px}
+.mv.sel.cur{box-shadow:inset 0 0 0 2px #d4a017,inset 6px 0 0 var(--yel)}
+.chip{justify-self:start;font:700 12.5px/1 Barlow,sans-serif;color:#fff;background:var(--c);border-radius:4px;padding:5px 9px;letter-spacing:.02em}
+.mv .q{color:var(--navy);font-weight:700}
+.mv .chips{display:flex;flex-wrap:wrap;gap:4px;justify-self:start}
+.mv .t{color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.empty{color:var(--ink3);padding:30px 0;text-align:center;background:#fff}
+@media (max-width:1100px){.lay.multi{grid-template-columns:minmax(0,1fr) 290px}.lay.multi aside{display:none!important}#msel.on{display:block!important}}
+@media (max-width:820px){.lay,.lay.multi{display:block}#chron{position:static;max-height:none;margin-top:18px}}
+@media (max-width:640px){.wrap{padding:12px 10px 30px}h1{font-size:22px}#stage{border-radius:4px}.ch,.mv{grid-template-columns:36px 1fr auto}}
+</style>
+</head>
+<body>
+<div class="bqbar"><div class="in"><a class="bqbr" href="../"><i></i>Bàsquet</a><nav><a href="../videos/" class="on">Vídeos</a><a href="../lliga/">Lliga</a></nav><div class="x"><span id="eq">Sènior A Femení</span><span id="sz"></span><select id="tsel" aria-label="Temporada"></select></div></div></div>
+<div class="wrap">
+ <div class="lay" id="lay">
+ <aside id="side" style="display:none"><div id="ml"></div></aside>
+ <main>
+  <select id="msel" style="display:none"></select>
+  <header><h1 id="ti">Partit</h1><span class="dt" id="dt"></span></header>
+  <div id="stage" class="paused">
+    <div id="yt"></div>
+    <div id="hit"></div>
+    <div id="sb"><div class="clip"><div class="face m"></div><div class="face a"></div></div></div>
+    <div id="ctl">
+      <button id="pp" title="Reproduir"><svg viewBox="0 0 24 24"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
+      <button id="b10" title="5 s enrere (fletxa esquerra)"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">5</text></svg></button>
+      <button id="f10" title="5 s endavant (fletxa dreta)"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Barlow,sans-serif" fill="#fff">5</text></svg></button>
+      <span class="tm" id="tm">0:00</span>
+      <div id="bar"><div id="trk"><i id="barf"></i></div></div>
+      <button id="spd" class="txt" title="Velocitat">1×</button>
+      <button id="bsb" title="Marcador"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zm2 2v6h5V9zm7 0v6h7V9z"/></svg></button>
+      <button id="fs" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/></svg></button>
+    </div>
+    <div id="zr" title="Treure el zoom">Treure zoom</div>
+    <div id="sbp">
+      <label><input type="checkbox" data-k="on"> Mostrar marcador</label>
+      <label><input type="checkbox" data-k="logos"> Escuts</label>
+      <label><input type="checkbox" data-k="q"> Quart</label>
+      <label><input type="checkbox" data-k="anim"> Animació de cistella</label>
+      <div class="rg"><span>Mida</span><input type="range" min="50" max="170" step="5" data-k="k"></div>
+      <p>Arrossega el marcador per moure'l.</p>
+      <button id="sbr">Restablir</button>
+    </div>
+    <div id="cover"><img id="cvi" alt=""><div class="cv"><span id="cvl" class="lgx"></span><b class="ytp"><svg viewBox="0 0 68 48"><path class="bg" d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.3.3 34 .3 34 .3S12.7.3 7.4 1.7c-2.9.8-5.1 3.1-5.9 6C.1 13 .1 24 .1 24s0 11 1.4 16.3c.8 2.9 3 5.2 5.9 6C12.7 47.7 34 47.7 34 47.7s21.3 0 26.6-1.4c2.9-.8 5.1-3.1 5.9-6 1.4-5.3 1.4-16.3 1.4-16.3s0-11-1.4-16.3z"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></b><span id="cvr" class="lgx"></span></div></div>
+  </div>
+  <div id="tl"></div>
+ </main>
+ <section id="chron">
+  <div id="fbox"><div class="fh">Veure només</div><div id="flt"></div>
+  <label id="only" style="display:none"><input type="checkbox" id="onlyC"> Reproduir només aquestes jugades</label></div>
+  <div class="vt"><button data-v="m" class="on">Moments</button><button data-v="a">Acta</button><label id="ep" style="display:none" title="Veure només els trossos del partit en què és a pista"><input type="checkbox" id="epC"><span id="epL">Èlia a pista</span></label></div>
+  <div id="afl" style="display:none"></div>
+  <div class="ch"><span>Quart</span><span id="ch2">Jugada</span><span id="ch3">Temps</span></div>
+  <div id="list"></div>
+  <div id="alist" style="display:none"></div>
+ </section>
+ </div>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const disp = t => t === '⭐' ? '★' : t;
+let D = null, P = null, started = false;
+
+async function unpack(h) {
+  const b64 = h.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(ds).text());
+}
+
+/* ---- marcador ---- */
+function stateAt(t) {
+  const T = D.sb; if (!T || !T.length) return null;
+  let i = -1, lo = 0, hi = T.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (T[m][0] <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  if (i < 0) return { l: 0, v: 0, p: 1, clock: 600 };
+  const a = T[i], b = T[i + 1];
+  let g = a[4];
+  if (b && b[3] === a[3] && b[0] > a[0]) g = a[4] + Math.min(1, (t - a[0]) / (b[0] - a[0])) * (b[4] - a[4]);
+  const p = a[3], start = p <= 4 ? (p - 1) * 600 : 2400 + (p - 5) * 300, len = p <= 4 ? 600 : 300;
+  return { l: a[1], v: a[2], p, clock: Math.max(0, len - (g - start)) };
+}
+const shortName = n => (n || '').replace(/^(U\.?\s?E\.?|C\.?\s?B\.?|C\.?\s?E\.?|A\.?\s?E\.?|B\.?\s?C\.?|BÀSQUET|BASQUET|BASKET|CLUB|BC)\s+/i, '').replace(/\s+(BC|CB)$/i, '').trim();
+function teamHtml(t, side) {
+  const lg = t.lg ? `<img class="lg" src="${esc(t.lg)}" onerror="this.remove()">` : '';
+  return `<div class="tm ${side}" style="--tc:${t.c}">${lg}<span class="nm">${esc(shortName(t.n))}</span></div>`;
+}
+let lastSb = '';
+function renderSb(t) {
+  const el = $('#sb'); if (!D.h) return;
+  const st = stateAt(t); if (!st) return;
+  const q = st.p <= 4 ? 'Q' + st.p : 'PR';
+  const html = `${teamHtml(D.h.l, 'l')}<div class="sc l">${st.l}</div><div class="sc">${st.v}</div>${teamHtml(D.h.v, 'v')}<div class="ex"><span>${q}</span></div>`;
+  if (html !== lastSb) { el.querySelector('.face.m').innerHTML = html; lastSb = html; }
+  if (started && SBP.on) el.style.display = 'block';
+}
+const SBD = { on: true, logos: true, q: true, anim: true, k: 100, x: 2, y: 4 };
+let SBP = { ...SBD }; try { Object.assign(SBP, JSON.parse(localStorage.getItem('veure.sb') || '{}')); } catch (e) {}
+const sbSave = () => { try { localStorage.setItem('veure.sb', JSON.stringify(SBP)); } catch (e) {} };
+function scaleSb() {
+  const el = $('#sb'), k = $('#stage').clientWidth / 780 * SBP.k / 100;
+  el.style.transform = `scale(${Math.max(0.3, k)})`; el.style.left = SBP.x + '%'; el.style.top = SBP.y + '%';
+  el.classList.toggle('nolg', !SBP.logos); el.classList.toggle('noq', !SBP.q);
+  if (!SBP.on) el.style.display = 'none';
+}
+function sbPanel() { document.querySelectorAll('#sbp [data-k]').forEach(i => { if (i.type === 'checkbox') i.checked = !!SBP[i.dataset.k]; else i.value = SBP[i.dataset.k]; }); }
+$('#bsb').onclick = e => { e.stopPropagation(); const p = $('#sbp'); p.classList.toggle('on'); sbPanel(); $('#sb').classList.toggle('drag', p.classList.contains('on')); };
+$('#sbp').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; SBP[k] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; sbSave(); lastSb = ''; scaleSb(); if (SBP.on && started) $('#sb').style.display = 'block'; });
+$('#sbr').onclick = () => { SBP = { ...SBD }; sbSave(); sbPanel(); scaleSb(); if (started) $('#sb').style.display = 'block'; };
+document.addEventListener('click', e => { if (!e.target.closest('#sbp,#bsb,#sb')) { $('#sbp').classList.remove('on'); $('#sb').classList.remove('drag'); } });
+$('#sb').addEventListener('pointerdown', e => {
+  if (!$('#sb').classList.contains('drag')) return;
+  e.preventDefault(); const st = $('#stage').getBoundingClientRect(), r = $('#sb').getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const mv = ev => { SBP.x = Math.max(0, Math.min(95, (ev.clientX - dx - st.left) / st.width * 100)); SBP.y = Math.max(0, Math.min(92, (ev.clientY - dy - st.top) / st.height * 100)); scaleSb(); };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sbSave(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});
+function inkFor(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 160 ? '#0d0f13' : '#fff'; }
+let popT;
+function pop(e) {
+  const el = $('#sb'); if (!D.h || el.style.display === 'none' || !SBP.anim) return;
+  const t = e[3] ? D.h.v : D.h.l;
+  const a = el.querySelector('.face.a');
+  a.style.setProperty('--tc', t.c);
+  a.innerHTML = (t.lg ? `<img class="lg" src="${esc(t.lg)}" onerror="this.remove()">` : '<i class="cb"></i>') + `<span class="pn">${esc(e[2] || shortName(t.n))}</span><span class="pp">+${e[1]}</span>`;
+  clearTimeout(popT); el.classList.add('alt');
+  popT = setTimeout(() => {
+    el.classList.remove('alt');
+    const sc = el.querySelectorAll('.face.m .sc')[e[3] ? 1 : 0];
+    if (sc) { sc.classList.remove('flash'); void sc.offsetWidth; sc.classList.add('flash'); }
+  }, 3400);
+}
+
+/* ---- línia de temps i cronologia ---- */
+let dur = 0;
+const pre = () => D.pre ?? 7;
+function seek(t) { if (!P || !P.seekTo) return; P.seekTo(Math.max(0, t), true); P.playVideo(); $('#cover').classList.add('off'); }
+const qName = p => p <= 4 ? ['1r', '2n', '3r', '4t'][p - 1] : 'Pr.';
+function quarterAt(t) { const s = stateAt(t); return s ? qName(s.p) : ''; }
+function quarters() {
+  const out = []; if (!D.sb) return out; let last = 0;
+  for (const x of D.sb) if (x[3] !== last) { out.push([x[0], x[3]]); last = x[3]; }
+  return out;
+}
+let FT = new URLSearchParams(location.search).get('e') || null; // etiqueta filtrada
+const PISTA = '@pista';
+let EP = new URLSearchParams(location.search).get('ep') === '1'; // només els trossos amb l'Èlia a pista
+const segsOf = d => (d.ei || []).flatMap(x => x[2]);
+const inSeg = (d, t) => segsOf(d).some(([a, b]) => t >= a - 0.5 && t <= b + 0.5);
+const epOn = d => EP && segsOf(d).length > 0;
+const vis = (d, t) => !epOn(d) || inSeg(d, t);
+const shown = () => D.m.map((x, i) => [x, i]).filter(([x]) => (!FT || x[1] === FT) && vis(D, x[0]));
+const mateName = () => (D.nm && D.nm.e) || (SEASON && Object.values(SEASON.partits).map(d => d.nm && d.nm.e).find(Boolean)) || 'Èlia';
+// trams que es reprodueixen amb "Reproduir només": jugades de l'etiqueta o trams a pista
+// on comença la reproducció d'una jugada: uns segons abans, però mai dins del clip anterior
+const from = (d, t) => { let s = t - (d.pre ?? 7); if (d.cb) { let c0 = 0; for (const c of d.cb) { if (c <= t + 0.05) c0 = c; else break; } s = Math.max(s, c0); } return Math.max(0, s); };
+function spans(d) { return d.m.filter(x => x[1] === FT && vis(d, x[0])).map(x => [from(d, x[0]), x[0] + 6]); }
+// Amb l'interruptor, el vídeo es comporta com si només tingués els trossos d'ella a pista:
+// temps, barra i salts van sobre aquest vídeo virtual (els trossos enganxats un darrere l'altre)
+const VS = () => epOn(D) ? segsOf(D) : null;
+const vTot = () => { const S = VS(); return S ? S.reduce((a, [p, q]) => a + q - p, 0) : 0; };
+function r2v(t) { const S = VS(); if (!S) return t; let acc = 0; for (const [a, b] of S) { if (t < a) return acc; if (t <= b) return acc + t - a; acc += b - a; } return acc; }
+function v2r(v) { const S = VS(); if (!S) return v; let acc = 0; for (const [a, b] of S) { if (v <= acc + b - a) return a + Math.max(0, v - acc); acc += b - a; } return S.length ? S[S.length - 1][1] : v; }
+function renderEp() {
+  const has = segsOf(D).length > 0;
+  $('#ep').style.display = has ? '' : 'none'; $('#epC').checked = EP;
+  $('#ep').classList.toggle('on', EP && has);
+  $('#epL').textContent = `${mateName()} a pista`;
+}
+$('#epC').onchange = e => {
+  EP = e.target.checked;
+  const qs = new URLSearchParams(location.search); EP ? qs.set('ep', '1') : qs.delete('ep');
+  history.replaceState(null, '', '?' + qs.toString() + location.hash);
+  renderEp(); renderTl(); renderList(); if (AV === 'a') renderActa();
+  if (EP && P && P.getCurrentTime && !inSeg(D, P.getCurrentTime())) { const s = segsOf(D).find(([a]) => a > P.getCurrentTime()) || segsOf(D)[0]; if (s) seek(s[0]); }
+};
+const clk = (p, c) => p == null ? '' : `${qName(p)} ${fmt(c)}`;
+function renderTl() {
+  const ep = epOn(D), total = ep ? vTot() : D.du || dur || (D.m.length ? D.m[D.m.length - 1][0] + 60 : 0);
+  const el = $('#trk'); el.querySelectorAll('.mk,.qm').forEach(x => x.remove()); if (!total) return;
+  const pct = t => Math.min(100, Math.max(0, r2v(t) / total * 100));
+  let h = '';
+  for (const [t, p] of quarters()) if (p > 1 && (!ep || inSeg(D, t))) h += `<span class="qm" style="left:${pct(t)}%"></span>`;
+  el.insertAdjacentHTML('beforeend', h);
+  renderTl2(total, pct);
+}
+// Barra de sota el vídeo, com la de l'editor: quarts, jugades i etiquetes en una sola fila
+function renderTl2(total, pct) {
+  const el = $('#tl');
+  if (!total) { el.innerHTML = ''; return; }
+  const G = groupMarks(shown());
+  let h = '<div class="tr"><i class="pf"></i>';
+  for (const [t, p] of quarters()) if (p > 1 && (!epOn(D) || inSeg(D, t))) h += `<i class="q" style="left:${pct(t)}%"></i>`;
+  for (const g of G) h += `<i class="k" style="left:${pct(g.t)}%;--c:${tagColor(g.its[0][0][1])}"></i>`;
+  h += '</div><svg></svg>';
+  G.forEach(g => { h += `<span class="lb" data-i="${g.i}" style="visibility:hidden;--c:${tagColor(g.its[0][0][1])}">${g.its.map(([[, tag]]) => esc(disp(tag))).join(' ')}</span>`; });
+  h += '<span class="ph" style="left:0"></span>';
+  el.innerHTML = h;
+  const Wp = el.clientWidth; if (!Wp) return;
+  const GAP = 3, L = [...el.querySelectorAll('.lb')].map((n, i) => ({ n, w: n.offsetWidth, c: pct(G[i].t) / 100 * Wp }));
+  const vis = L.slice(), need = v => v.reduce((a, l) => a + l.w, 0) + GAP * Math.max(0, v.length - 1);
+  while (vis.length && need(vis) > Wp) { let k = 0, best = Infinity; vis.forEach((l, i) => { const sp = (vis[i + 1] ? vis[i + 1].c : Wp) - (vis[i - 1] ? vis[i - 1].c : 0); if (sp < best) { best = sp; k = i; } }); vis.splice(k, 1); }
+  let prv = -GAP; for (const l of vis) { l.x = Math.max(l.c - l.w / 2, prv + GAP, 0); prv = l.x + l.w; }
+  let nxt = Wp + GAP; for (let i = vis.length - 1; i >= 0; i--) { const l = vis[i]; l.x = Math.min(l.x, nxt - GAP - l.w); nxt = l.x; }
+  let ln = '';
+  for (const l of vis) { l.n.style.left = l.x + 'px'; l.n.style.visibility = ''; ln += `<line x1="${l.x + l.w / 2}" y1="0" x2="${l.c}" y2="13" style="stroke:${l.n.style.getPropertyValue('--c')}" stroke-width="1.4"/>`; }
+  for (const l of L) if (!vis.includes(l)) l.n.remove();
+  el.querySelector('svg').innerHTML = ln;
+}
+{ let w0 = 0, rf = 0; new ResizeObserver(() => { const w = $('#tl').clientWidth; if (w === w0) return; w0 = w; cancelAnimationFrame(rf); rf = requestAnimationFrame(() => { if (D) renderTl(); }); }).observe($('#tl')); }
+$('#tl').onclick = e => {
+  const lb = e.target.closest('.lb'); if (lb) { markSel(null, +lb.dataset.i); seek(from(D, D.m[+lb.dataset.i][0])); return; }
+  const tr = e.target.closest('.tr'); if (!tr) return;
+  const r = tr.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  if (epOn(D)) { seek(v2r(f * vTot())); return; }
+  const T = dur || D.du; if (T) seek(f * T);
+};
+const tagColor = t => (D.tg && D.tg[t]) || (SEASON && Object.values(SEASON.partits).map(d => d.tg && d.tg[t]).find(Boolean)) || '#475569';
+function placeFlt() {
+  const fb = $('#fbox'), sd = $('#side'), inSide = SEASON && getComputedStyle(sd).display !== 'none';
+  if (inSide && fb.parentNode !== sd) sd.appendChild(fb);
+  if (!inSide && fb.parentNode !== $('#chron')) $('#chron').prepend(fb);
+}
+window.addEventListener('resize', placeFlt);
+function renderFlt() {
+  const tags = SEASON ? [...new Set(byDate().flatMap(([, d]) => d.m.map(x => x[1])))] : [...new Set(D.m.map(x => x[1]))];
+  const hasPista = false;
+  if (FT && !(tags.includes(FT) || (FT === PISTA && hasPista))) FT = null;
+  const n = tags.length + (hasPista ? 1 : 0);
+  $('#flt').innerHTML = n > 1 ? `<button data-t="" class="${FT ? '' : 'on'}">Totes</button>` + tags.map(t => `<button data-t="${esc(t)}" class="${t === FT ? 'on' : ''}" style="--c:${tagColor(t)}">${esc(disp(t))}</button>`).join('')
+    + (hasPista ? `<button data-t="${PISTA}" class="pi ${FT === PISTA ? 'on' : ''}" title="Només els trossos del partit en què és a pista">${esc(mateName().toUpperCase())} A PISTA</button>` : '') : '';
+  $('#only').style.display = FT ? '' : 'none';
+  $('#only').lastChild.textContent = FT === PISTA ? ' Reproduir només quan és a pista' : ' Reproduir només aquestes jugades';
+  $('#fbox').classList.toggle('on', n > 1); placeFlt();
+}
+$('#flt').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  FT = b.dataset.t || null;
+  const qs = new URLSearchParams(location.search); FT ? qs.set('e', FT) : qs.delete('e');
+  history.replaceState(null, '', '?' + qs.toString() + location.hash);
+  renderFlt(); renderTl(); renderList();
+  if (FT && AV === 'a') setView('m');
+};
+const row = (d, k, t, tag, i) => `<button class="mv" data-i="${i}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, t)}</span>` : ''}<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span><span class="t">${fmt(d === D ? r2v(t) : t)}</span></button>`;
+// Marques al mateix moment (punts + ★, AST, TAP...) són una sola jugada: una fila amb totes les etiquetes.
+// Les etiquetes que venen de l'acta (punts, tirs lliures, companya) no s'ajunten mai entre elles.
+const primTag = t => /^(PTS|2PTS|3PTS|\dTL)$/.test(normTag(t)) || normTag(t) === normTag(mateName());
+function groupMarks(L) {
+  const G = [];
+  for (const it of [...L].sort((a, b) => a[0][0] - b[0][0])) {
+    const [[t, tag]] = it, p = primTag(tag), g = G[G.length - 1];
+    if (g && Math.abs(t - g.t) <= 4 && !(p && g.p)) { g.its.push(it); if (p) { g.p = true; g.t = t; g.i = it[1]; } }
+    else G.push({ t, p, i: it[1], its: [it] });
+  }
+  for (const g of G) g.its.sort((a, b) => primTag(b[0][1]) - primTag(a[0][1]));
+  return G;
+}
+// Última jugada triada: vora daurada fins que en tries una altra
+let SEL = null;
+const isSel = (k, is) => !!SEL && SEL.k === (k || CUR) && is.includes(SEL.i);
+function markSel(k, i) { SEL = { k: k || CUR, i }; document.querySelectorAll('.mv').forEach(b => b.classList.toggle('sel', isSel(b.dataset.k, (b.dataset.is || b.dataset.i).split(',').map(Number)))); }
+const grow = (d, k, g) => `<button class="mv${isSel(k, g.its.map(x => x[1])) ? ' sel' : ''}" data-i="${g.i}" data-is="${g.its.map(x => x[1]).join(',')}"${k ? ` data-k="${esc(k)}"` : ''}>${d.h ? `<span class="q">${qOf(d, g.t)}</span>` : ''}<span class="chips">${g.its.map(([[, tag]]) => `<span class="chip" style="--c:${(d.tg && d.tg[tag]) || '#475569'}">${esc(disp(tag))}</span>`).join('')}</span><span class="t">${fmt(d === D ? r2v(g.t) : g.t)}</span></button>`;
+function qOf(d, t) { if (!d.sb) return ''; let p = 0; for (const x of d.sb) { if (x[0] > t) break; p = x[3]; } return p ? qName(p) : ''; }
+const ivRow = (k, x) => { const s = x[2], dur = s.reduce((a, [p, q]) => a + q - p, 0); return `<button class="iv ${s.length ? '' : 'nv'}" data-s="${s.length ? s[0][0] : ''}"${k ? ` data-k="${esc(k)}"` : ''} title="${s.length ? '' : 'No surt al vídeo'}"><span>Entra ${x[0] ? clk(x[0][0], x[0][1]) : 'a l\'inici'} · surt ${x[1] ? clk(x[1][0], x[1][1]) : 'al final'}</span><span class="t">${s.length ? fmt(dur) : '—'}</span></button>`; };
+function renderList() {
+  if (AV === 'm') { $('#ch2').textContent = FT === PISTA ? 'Tram a pista' : 'Jugada'; $('#ch3').textContent = FT === PISTA ? 'Durada' : 'Temps'; document.querySelector('.ch span').textContent = FT === PISTA ? '' : 'Quart'; }
+  if (false) {
+    let h = '';
+    if (SEASON) for (const [k, d] of byDate()) {
+      if (!d.ei || !d.ei.length) continue;
+      h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>` + d.ei.map(x => ivRow(k, x)).join('');
+    } else h = (D.ei || []).map(x => ivRow(null, x)).join('');
+    $('#list').innerHTML = h || '<div class="empty">No hi ha dades de quan és a pista.</div>';
+    return;
+  }
+  // amb una etiqueta triada a la web de la temporada: les jugades de tots els partits
+  if (SEASON && FT) {
+    let h = '';
+    for (const [k, d] of byDate()) {
+      const L = d.m.map((x, i) => [x, i]).filter(([x]) => x[1] === FT && vis(d, x[0])); if (!L.length) continue;
+      h += `<div class="mh ${k === CUR ? 'cur' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span>${esc(lab(d))}<span class="r ${wl(d)}">${res(d)}</span></div>`;
+      h += groupMarks(L).map(g => grow(d, k, g)).join('');
+    }
+    $('#list').innerHTML = h || '<div class="empty">No hi ha jugades amb aquesta etiqueta.</div>';
+    return;
+  }
+  const L = shown();
+  $('#list').innerHTML = L.length ? groupMarks(L).map(g => grow(D, null, g)).join('') : '<div class="empty">No hi ha jugades marcades.</div>';
+}
+/* Pestanya Acta: tota l'acta, filtrable per equips i per persones (es poden combinar) */
+let AV = 'm', lastAc = -2;
+let AF = new Set(['n', 'r']); try { const s = JSON.parse(localStorage.getItem('veure.af') || 'null'); if (Array.isArray(s)) AF = new Set(s); } catch (e) {}
+function setView(v) {
+  AV = v; document.querySelectorAll('.vt button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#list').style.display = v === 'm' ? '' : 'none'; $('#alist').style.display = v === 'a' ? '' : 'none'; $('#afl').style.display = v === 'a' ? '' : 'none';
+  if (v === 'a') { document.querySelector('.ch span').textContent = 'Quart'; $('#ch2').textContent = 'Acció'; $('#ch3').textContent = 'Marcador'; renderActa(); } else renderList();
+}
+document.querySelector('.vt').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+function renderActa() {
+  const nm = D.nm || { m: 'Jo', e: 'Companya' };
+  const opts = [['n', 'Nosaltres'], ['r', 'Rival'], ['m', nm.m], ['e', nm.e]];
+  $('#afl').innerHTML = opts.map(([k, l]) => `<button data-f="${k}" class="${AF.has(k) ? 'on' : ''}">${esc(l)}</button>`).join('');
+  if (!D.a) { $('#alist').innerHTML = '<div class="empty">Aquest partit encara no té l\'acta publicada.</div>'; return; }
+  const keep = x => (AF.has('n') && x[3] !== 'r') || (AF.has('r') && x[3] === 'r') || (AF.has('m') && x[3] === 'm') || (AF.has('e') && x[3] === 'e');
+  const cls = { m: 'me', e: 'ma', t: 't', r: 'r' };
+  // amb "Èlia a pista": només el que surt al vídeo, però els seus tirs que no es van gravar també hi surten, marcats
+  const rec = x => x[0] != null && inSeg(D, x[0]);
+  const ngE = x => epOn(D) && x[3] === 'e' && (x[9] === 'score' || x[9] === 'miss') && !rec(x);
+  const L = D.a.map((x, i) => [x, i]).filter(([x]) => keep(x) && (!epOn(D) || rec(x) || ngE(x)));
+  $('#alist').innerHTML = L.length ? L.map(([x, i]) => (ngE(x) ? `<div class="av ma ng" data-i="${i}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span> <span class="ngt" title="No gravat">✕</span></span><span class="s">${x[6]}–${x[7]}</span></div>`
+    : `<button class="av ${cls[x[3]]} ${x[9] === 'score' ? 'sc' : ''} ${x[0] == null ? 'nv' : ''}" data-i="${i}" title="${x[0] == null ? 'No surt al vídeo' : ''}"><span class="q">${clk(x[1], x[2])}</span><span><span class="w">${esc(x[4])}</span> <span class="l">· ${esc(x[5])}</span></span><span class="s">${x[6]}–${x[7]}</span></button>`)).join('') : '<div class="empty">Cap acció amb aquest filtre.</div>';
+  lastAc = -2;
+}
+// Acta oberta: es marca en groc la següent acció que passarà al vídeo i la llista la segueix
+function acNext(t) {
+  const rows = [...document.querySelectorAll('#alist .av:not(.nv):not(.ng)')];
+  const nx = rows.find(b => D.a[+b.dataset.i][0] > t + 0.3);
+  const ni = nx ? +nx.dataset.i : -1;
+  if (ni === lastAc) return; lastAc = ni;
+  rows.forEach(b => b.classList.toggle('cur', b === nx));
+  const box = $('#chron'); if (!nx || box.scrollHeight <= box.clientHeight + 4) return;
+  const br = box.getBoundingClientRect(), r = nx.getBoundingClientRect(), head = 90;
+  if (r.top < br.top + head || r.bottom > br.bottom - 20) box.scrollTo({ top: box.scrollTop + (r.top - br.top) - br.height / 3, behavior: 'smooth' });
+}
+$('#afl').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  AF.has(b.dataset.f) ? AF.delete(b.dataset.f) : AF.add(b.dataset.f);
+  try { localStorage.setItem('veure.af', JSON.stringify([...AF])); } catch (er) {}
+  renderActa();
+};
+$('#alist').onclick = e => { const b = e.target.closest('.av'); if (!b || b.classList.contains('nv')) return; seek(from(D, D.a[+b.dataset.i][0])); };
+/* Pantalla completa: la columna de moments i acta passa a ser una finestreta a dalt a la dreta */
+let lsT = 0;
+$('#stage').addEventListener('mousemove', e => {
+  if (document.fullscreenElement !== $('#stage')) return;
+  const st = $('#stage'), r = st.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const over = e.target.closest && e.target.closest('#chron');
+  const corner = x > r.width - 200 && y < 140;
+  if (over || corner) { clearTimeout(lsT); lsT = 0; st.classList.add('lsOn'); }
+  else if (st.classList.contains('lsOn') && !lsT) lsT = setTimeout(() => { st.classList.remove('lsOn'); lsT = 0; }, 450);
+});
+document.addEventListener('fullscreenchange', () => {
+  const ch = $('#chron'), fs = document.fullscreenElement === $('#stage');
+  if (fs) { $('#stage').appendChild(ch); ch.classList.add('pop'); $('#stage').classList.remove('lsOn'); }
+  else if (ch.classList.contains('pop')) { ch.classList.remove('pop'); $('#lay').appendChild(ch); placeFlt(); }
+});
+$('#list').onclick = e => {
+  const mh = e.target.closest('.mh'); if (mh) { if (mh.dataset.k !== CUR) pick(mh.dataset.k); return; }
+  const iv = e.target.closest('.iv'); if (iv) {
+    if (iv.dataset.s === '') return;
+    if (iv.dataset.k && iv.dataset.k !== CUR) { pick(iv.dataset.k, +iv.dataset.s); renderList(); } else seek(+iv.dataset.s);
+    return;
+  }
+  const b = e.target.closest('.mv'); if (!b) return;
+  markSel(b.dataset.k, +b.dataset.i);
+  if (b.dataset.k && b.dataset.k !== CUR) { const d = SEASON.partits[b.dataset.k]; pick(b.dataset.k, from(d, d.m[+b.dataset.i][0])); renderList(); return; }
+  seek(from(D, D.m[+b.dataset.i][0]));
+  const r = $('#stage').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('#stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
+window.addEventListener('resize', () => { scaleSb(); crop(); zApply(); });
+document.addEventListener('fullscreenchange', () => setTimeout(() => { scaleSb(); crop(); zReset(); }, 60));
+/* Amaga la capçalera de YouTube (títol i canal): el reproductor és més alt que la
+   zona visible, el vídeo queda centrat i les franges de dalt i baix queden fora. */
+function crop() {
+  const st = $('#stage'), y = $('#yt'); if (!y) return;
+  const x = Math.round(Math.max(64, st.clientWidth * 0.075));
+  y.style.top = -x + 'px'; y.style.height = (st.clientHeight + 2 * x) + 'px'; y.style.transformOrigin = `0 ${x}px`;
+}
+const playing = () => P && P.getPlayerState && P.getPlayerState() === 1;
+function toggle() { if (!P || !P.playVideo) return; playing() ? P.pauseVideo() : P.playVideo(); }
+$('#pp').onclick = toggle;
+// salts de 5 s; si es prem seguit, se sumen (YouTube tarda a actualitzar el temps després de saltar)
+const SK = { v: null, at: 0 };
+const jump = d => {
+  if (!P || !P.getCurrentTime) return;
+  const now = Date.now(), ep = epOn(D), T = ep ? vTot() : (dur || D.du || Infinity);
+  const base = SK.v != null && now - SK.at < 700 ? SK.v : (ep ? r2v(P.getCurrentTime()) : P.getCurrentTime());
+  SK.v = Math.min(Math.max(0, base + d), T - 0.5); SK.at = now;
+  P.seekTo(ep ? v2r(SK.v) : SK.v, true);
+};
+$('#b10').onclick = () => jump(-5); $('#f10').onclick = () => jump(5);
+const RATES = [0.5, 1, 1.5, 2]; let rate = 1;
+$('#spd').onclick = () => { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; if (P && P.setPlaybackRate) P.setPlaybackRate(rate); $('#spd').textContent = String(rate).replace('.', ',') + '×'; };
+/* Zoom amb la rodeta on hi ha el ratolí; arrossegar per moure's quan hi ha zoom */
+const Z = { s: 1, x: 0, y: 0 };
+function zApply() {
+  const st = $('#stage'), w = st.clientWidth, hh = st.clientHeight;
+  Z.s = Math.min(5, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
+  Z.x = Math.min(0, Math.max(w - w * Z.s, Z.x)); Z.y = Math.min(0, Math.max(hh - hh * Z.s, Z.y));
+  const y = $('#yt'); if (y) y.style.transform = `translate3d(${Z.x}px,${Z.y}px,0) scale(${Z.s})`;
+  if (st.classList.contains('zoom') !== Z.s > 1) st.classList.toggle('zoom', Z.s > 1);
+}
+// zoom fluid: es calcula el zoom final i l'animació la fa el navegador (transició CSS)
+function zReset() { Z.s = 1; zApply(); }
+$('#hit').addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = $('#stage').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  let dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  dy = Math.max(-150, Math.min(150, dy));
+  let ns = Math.min(5, Math.max(1, Z.s * Math.exp(-dy * 0.0024))); if (ns < 1.02) ns = 1;
+  Z.x = px - (px - Z.x) * ns / Z.s; Z.y = py - (py - Z.y) * ns / Z.s; Z.s = ns; zApply();
+}, { passive: false });
+let drag = null;
+$('#hit').addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, moved: false }; $('#hit').setPointerCapture(e.pointerId); });
+$('#hit').addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (drag.moved && Z.s > 1) { $('#stage').classList.add('drag'); Z.x = drag.zx + dx; Z.y = drag.zy + dy; zApply(); }
+});
+$('#hit').addEventListener('pointerup', () => { $('#stage').classList.remove('drag'); if (drag && !drag.moved) toggle(); drag = null; });
+$('#hit').addEventListener('dblclick', zReset);
+$('#zr').onclick = zReset;
+$('#cover').onclick = () => { if (P && P.playVideo) { P.playVideo(); $('#cover').classList.add('off'); } };
+$('#bar').onclick = e => {
+  const mk = e.target.closest('.mk'); if (mk) { seek(from(D, D.m[+mk.dataset.i][0])); return; }
+  const r = $('#trk').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  if (epOn(D)) { seek(v2r(f * vTot())); return; }
+  const T = dur || D.du; if (T) seek(f * T);
+};
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); jump(-5); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); jump(5); }
+});
+
+/* ===== Guardar clip: mateixa eina a l'editor i al visualitzador =====
+   Tria un tros (com a molt 30 s abans i 30 s després del moment actual) i el desa sense recodificar
+   des dels vídeos originals (protocol visor-partits:clip, obrir.ps1). Si hi ha zoom o gir, es desa tal com es veu. */
+const ClipTool = (() => {
+  const css = `
+.ckb{position:absolute;left:12px;right:12px;bottom:58px;z-index:40;display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(14,19,27,.86);color:#fff;border-radius:8px;font:500 12.5px/1 system-ui,"Segoe UI",sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none}
+.ckb button{background:none;border:0;color:#fff;cursor:pointer;padding:4px;display:flex;align-items:center;font:inherit}
+.ckb svg{width:18px;height:18px;fill:#fff}
+.ckb .ck-tr{position:relative;flex:1;height:24px;background:rgba(255,255,255,.13);border-radius:4px;cursor:pointer;touch-action:none}
+.ckb .ck-s{position:absolute;top:0;bottom:0;background:rgba(255,194,51,.26);box-shadow:inset 0 0 0 2px #ffc233;border-radius:3px;cursor:grab}
+.ckb .ck-h{position:absolute;top:-4px;bottom:-4px;width:9px;background:#ffc233;border-radius:3px;cursor:ew-resize}
+.ckb .ck-h[data-h=a]{left:-5px}.ckb .ck-h[data-h=b]{right:-5px}
+.ckb .ck-ph{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+.ckb .ck-t{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.9}
+.ckb .ck-ok{background:#ffc233;color:#14171c;font-weight:600;border-radius:5px;padding:6px 12px}
+.ckb .ck-ok:hover{filter:brightness(1.06)}
+.ckb .ck-x{opacity:.7;font-size:18px;line-height:18px;padding:2px 4px}.ckb .ck-x:hover{opacity:1}
+.ckm{position:absolute;z-index:41;min-width:140px;background:#fff;color:#14171c;border-radius:6px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.3);font:500 13px/1 system-ui,"Segoe UI",sans-serif}
+.ckm button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:4px;cursor:pointer;font:inherit;color:inherit}
+.ckm button:hover{background:#eef1f5}
+.ckn{position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#15803d;color:#fff;padding:7px 12px;border-radius:6px;font:500 12.5px/1.2 system-ui,"Segoe UI",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none}
+.ckn.on{opacity:1}`;
+  const PLAY = 'M8 5v14l11-7z', PAUSE = 'M7 5h4v14H7zm6 0h4v14h-4z';
+  let S = null, M = null;
+  const addCss = () => { if (document.getElementById('ck-css')) return; const s = document.createElement('style'); s.id = 'ck-css'; s.textContent = css; document.head.appendChild(s); };
+  const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + s.toFixed(1).padStart(4, '0'); };
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  function draw() {
+    const { el, lo, hi, a, b } = S, f = x => ((x - lo) / (hi - lo)) * 100;
+    const s = el.querySelector('.ck-s'); s.style.left = f(a) + '%'; s.style.width = (f(b) - f(a)) + '%';
+    el.querySelector('.ck-t').textContent = `${fmt(a)} – ${fmt(b)} · ${(b - a).toFixed(1).replace('.', ',')} s`;
+  }
+  function frame() {
+    if (!S) return;
+    const t = S.o.get();
+    if (isFinite(t)) S.el.querySelector('.ck-ph').style.left = clamp((t - S.lo) / (S.hi - S.lo) * 100, 0, 100) + '%';
+    if (S.playing && t >= S.b) { S.o.pause(); setPlaying(false); }
+  }
+  function setPlaying(p) { S.playing = p; S.el.querySelector('.ck-p path').setAttribute('d', p ? PAUSE : PLAY); }
+  let lastSeek = 0, seekT = null;
+  function seek(t, final) {
+    clearTimeout(seekT);
+    const now = Date.now();
+    if (final || now - lastSeek > 90) { lastSeek = now; S.o.seek(t); }
+    else seekT = setTimeout(() => S && S.o.seek(t), 90);
+  }
+  // o: { stage, get(), dur, seek(t), play(), pause(), view() -> [x, y, w, h, gir] (part visible del quadre 16:9), save(a, b, z) }
+  function open(o) {
+    addCss(); close(); hideMenu();
+    const t = o.get(); if (!isFinite(t)) return;
+    const dur = o.dur > 0 ? o.dur : t + 30;
+    const lo = Math.max(0, t - 30), hi = Math.min(dur, t + 30);
+    if (hi - lo < 1) return;
+    const el = document.createElement('div'); el.className = 'ckb';
+    el.innerHTML = `<button class="ck-p" title="Reproduir el tros"><svg viewBox="0 0 24 24"><path d="${PLAY}"/></svg></button><div class="ck-tr"><div class="ck-s"><i class="ck-h" data-h="a"></i><i class="ck-h" data-h="b"></i></div><i class="ck-ph"></i></div><span class="ck-t"></span><button class="ck-ok">Guardar</button><button class="ck-x" title="Tancar">×</button>`;
+    o.stage.appendChild(el);
+    S = { o, el, lo, hi, a: Math.max(lo, t - 8), b: Math.min(hi, t + 4), playing: false };
+    if (S.b - S.a < 1) { S.a = lo; S.b = hi; }
+    o.pause(); draw();
+    S.iv = setInterval(frame, 80); frame();
+    for (const ev of ['pointerdown', 'mousedown', 'click', 'dblclick', 'wheel', 'contextmenu']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+    el.querySelector('.ck-x').onclick = close;
+    el.querySelector('.ck-ok').onclick = save;
+    el.querySelector('.ck-p').onclick = () => {
+      if (S.playing) { o.pause(); setPlaying(false); return; }
+      const now = o.get(); o.seek(now >= S.a && now < S.b - 0.3 ? now : S.a); o.play(); setPlaying(true);
+    };
+    const tr = el.querySelector('.ck-tr');
+    tr.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = tr.getBoundingClientRect(), at = x => S.lo + clamp((x - r.left) / r.width, 0, 1) * (S.hi - S.lo);
+      const h = e.target.dataset.h || (e.target.classList.contains('ck-s') ? 'm' : null);
+      if (S.playing) { o.pause(); setPlaying(false); }
+      if (!h) { seek(at(e.clientX), true); return; }
+      tr.setPointerCapture(e.pointerId);
+      const x0 = at(e.clientX), a0 = S.a, b0 = S.b;
+      const mv = ev => {
+        const x = at(ev.clientX);
+        if (h === 'a') { S.a = clamp(x, S.lo, S.b - 0.5); seek(S.a); }
+        else if (h === 'b') { S.b = clamp(x, S.a + 0.5, S.hi); seek(S.b); }
+        else { const d = clamp(x - x0, S.lo - a0, S.hi - b0); S.a = a0 + d; S.b = b0 + d; seek(S.a); }
+        draw();
+      };
+      const up = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); tr.removeEventListener('pointercancel', up); seek(h === 'b' ? S.b : S.a, true); };
+      tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', up); tr.addEventListener('pointercancel', up);
+    });
+    S.key = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Enter' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); e.stopPropagation(); save(); }
+    };
+    document.addEventListener('keydown', S.key, true);
+  }
+  function save() {
+    if (!S) return;
+    const a = Math.round(S.a * 100) / 100, b = Math.round(S.b * 100) / 100, o = S.o;
+    if (S.playing) o.pause();
+    const z = o.view ? o.view() : null;
+    close(); o.save(a, b, z);
+  }
+  function close() {
+    if (!S) return;
+    clearInterval(S.iv); document.removeEventListener('keydown', S.key, true); S.el.remove(); S = null;
+  }
+  // Menú mínim del clic dret (el visualitzador no en té cap)
+  function menu(e, stage, items) {
+    e.preventDefault(); addCss(); hideMenu();
+    const r = stage.getBoundingClientRect(), m = document.createElement('div'); m.className = 'ckm';
+    m.innerHTML = items.map((it, i) => `<button data-i="${i}">${it[0]}</button>`).join('');
+    m.addEventListener('pointerdown', ev => ev.stopPropagation());
+    m.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; hideMenu(); items[+b.dataset.i][1](); };
+    stage.appendChild(m);
+    m.style.left = clamp(e.clientX - r.left, 4, r.width - m.offsetWidth - 4) + 'px';
+    m.style.top = clamp(e.clientY - r.top, 4, r.height - m.offsetHeight - 4) + 'px';
+    M = m;
+    setTimeout(() => { document.addEventListener('pointerdown', hideMenu, { once: true }); document.addEventListener('keydown', hideMenu, { once: true }); }, 0);
+  }
+  function hideMenu() { if (M) { M.remove(); M = null; } }
+  let nT = null;
+  function note(msg) {
+    addCss();
+    let n = document.getElementById('ck-note');
+    if (!n) { n = document.createElement('div'); n.id = 'ck-note'; n.className = 'ckn'; }
+    (document.fullscreenElement || document.body).appendChild(n);
+    n.textContent = msg; n.classList.add('on'); clearTimeout(nT); nT = setTimeout(() => n.classList.remove('on'), 2600);
+  }
+  // Envia el tall a obrir.ps1 (protocol visor-partits:, visor-obrir.reg)
+  function send(rel, a, b, z) {
+    const zoom = z && z.every(isFinite) && (z[2] < 0.999 || z[3] < 0.999 || z[4] % 360);
+    const l = document.createElement('a');
+    l.href = `visor-partits:clip?p=${encodeURIComponent(rel)}&a=${a}&b=${b}` + (zoom ? '&z=' + z.map((v, i) => i < 4 ? Math.max(0, +v.toFixed(5)) : (Math.round(v) % 360 + 360) % 360).join(',') : '');
+    document.body.appendChild(l); l.click(); l.remove();
+    note('Guardant el clip…');
+  }
+  return { open, close, menu, note, send, get on() { return !!S; } };
+})();
+// Clic dret al vídeo > Guardar clip: es talla dels vídeos originals de la carpeta del partit (al PC on hi ha BASQUET)
+$('#stage').addEventListener('contextmenu', e => {
+  if (!D || !D.carpeta || !P || !P.getCurrentTime || e.target.closest('#ctl, #sbp, #sb, .ckb, .ckm')) return;
+  ClipTool.menu(e, $('#stage'), [['Guardar clip', clipStart]]);
+});
+function clipStart() {
+  const d = D;
+  $('#cover').classList.add('off');
+  ClipTool.open({
+    stage: $('#stage'), get: () => P.getCurrentTime(), dur: dur || d.du,
+    seek: t => P.seekTo(Math.max(0, t), true), play: () => P.playVideo(), pause: () => P.pauseVideo(),
+    view: () => { const st = $('#stage'); return [-Z.x / (st.clientWidth * Z.s), -Z.y / (st.clientHeight * Z.s), 1 / Z.s, 1 / Z.s, 0]; },
+    save: (a, b, z) => ClipTool.send(d.carpeta, a, b, z),
+  });
+}
+
+/* ---- reproductor de YouTube ---- */
+let prev = null;
+function tick() {
+  if (P && P.getCurrentTime) {
+    const t = P.getCurrentTime(), playing = P.getPlayerState && P.getPlayerState() === 1;
+    if (playing && !started) { started = true; }
+    if (!dur && P.getDuration && P.getDuration() > 0) { dur = P.getDuration(); renderTl(); }
+    const T = epOn(D) ? vTot() : dur || D.du || 0, tv = r2v(t);
+    $('#tm').textContent = fmt(tv) + (T ? ' / ' + fmt(T) : '');
+    if (T) { const w = Math.min(100, tv / T * 100) + '%'; $('#barf').style.width = w; const pf = $('#tl .pf'), ph = $('#tl .ph'); if (pf) pf.style.width = w; if (ph) ph.style.left = w; }
+    $('#stage').classList.toggle('paused', !playing);
+    $('#ppi').setAttribute('d', playing ? 'M7 5h4v14H7zm6 0h4v14h-4z' : 'M8 5v14l11-7z');
+    if (P.getPlayerState && P.getPlayerState() === 0) $('#cover').classList.remove('off');
+    renderSb(t);
+    if (playing && prev != null && t > prev && t - prev < 1.5 && D.pp) for (const e of D.pp) if (e[0] > prev && e[0] <= t) { renderSb(t); pop(e); }
+    prev = t;
+    if (!ClipTool.on && epOn(D) && playing && !(FT && $('#onlyC').checked) && !inSeg(D, t) && Date.now() - (window.__aj || 0) > 1500) {
+      window.__aj = Date.now();
+      const nx = segsOf(D).find(([a]) => a > t);
+      if (nx) P.seekTo(nx[0], true); else P.pauseVideo();
+    }
+    if (!ClipTool.on && FT && playing && $('#onlyC').checked) {
+      const L = spans(D), inside = L.some(([a, b]) => t >= a - 1 && t <= b);
+      if (!inside && Date.now() - (window.__aj || 0) > 1500) {
+        const nx = L.find(([a]) => a > t);
+        window.__aj = Date.now();
+        if (nx) P.seekTo(Math.max(0, nx[0]), true);
+        else {
+          const seq = SEASON ? byDate() : [], i = seq.findIndex(([k]) => k === CUR);
+          const nxt = seq.slice(i + 1).find(([, d]) => spans(d).length);
+          if (nxt) { pick(nxt[0], Math.max(0, spans(nxt[1])[0][0])); renderList(); }
+          else P.pauseVideo();
+        }
+      }
+    }
+    // jugada actual
+    let cur = -1; D.m.forEach((x, i) => { if (x[0] - (D.pre ?? 7) <= t && t <= x[0] + 6) cur = i; });
+    document.querySelectorAll('.mv').forEach(b => b.classList.toggle('cur', (b.dataset.is || b.dataset.i).split(',').includes(String(cur)) && (!b.dataset.k || b.dataset.k === CUR)));
+    if (FT === PISTA) document.querySelectorAll('.iv').forEach(b => { const s = +b.dataset.s; b.classList.toggle('cur', b.dataset.s !== '' && (!b.dataset.k || b.dataset.k === CUR) && (() => { const x = (D.ei || []).find(z => z[2].length && z[2][0][0] === s); return x && x[2].some(([a, q]) => t >= a && t <= q); })()); });
+    if (AV === 'a' && D.a) acNext(t);
+  }
+  setTimeout(tick, 150);
+}
+window.onYouTubeIframeAPIReady = () => {
+  P = new YT.Player('yt', { videoId: D.yt, playerVars: { controls: 0, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, disablekb: 1, iv_load_policy: 3, cc_load_policy: 0 } });
+  crop(); tick();
+};
+function cover() {
+  const im = $('#cvi'); im.style.visibility = ''; im.onerror = () => { im.style.visibility = 'hidden'; }; im.onload = () => { if (im.naturalWidth < 200 && !/hqdefault/.test(im.src)) im.src = `https://i.ytimg.com/vi/${D.yt}/hqdefault.jpg`; };
+  im.src = `https://i.ytimg.com/vi/${D.yt}/maxresdefault.jpg`;
+  const side = t => t ? (t.lg ? `<img src="${esc(t.lg)}" alt="" onerror="this.remove()">` : '') + `<span>${esc(shortName(t.n))}</span>` : '';
+  $('#cvl').innerHTML = D.h ? side(D.h.l) : ''; $('#cvr').innerHTML = D.h ? side(D.h.v) : '';
+}
+// Una mateixa etiqueta escrita diferent (èlia / ÈLIA) compta com una de sola
+const normTag = t => t === '⭐' || t === '★' ? t : String(t).normalize('NFC').toUpperCase();
+function normData(d) {
+  if (!d || d._n) return d;
+  d.m = (d.m || []).map(([t, g]) => [t, normTag(g)]);
+  const tg = {}; for (const [k, c] of Object.entries(d.tg || {})) if (!tg[normTag(k)]) tg[normTag(k)] = c; d.tg = tg;
+  d._n = 1; return d;
+}
+function show(d, at) {
+  ClipTool.close();
+  normData(d);
+  D = d; started = false; prev = null; dur = 0; lastSb = '';
+  $('#sb').style.display = 'none'; $('#sb').classList.remove('alt');
+  const title = D.h ? `${shortName(D.h.l.n)} ${D.h.f[0]} – ${D.h.f[1]} ${shortName(D.h.v.n)}` : D.ti;
+  $('#ti').innerHTML = D.h ? `${esc(shortName(D.h.l.n))}<span class="r">${D.h.f[0]} – ${D.h.f[1]}</span>${esc(shortName(D.h.v.n))}` : esc(D.ti);
+  document.title = title;
+  $('#cover').classList.toggle('off', at != null); $('#stage').classList.add('paused');
+  cover();
+  $('#dt').textContent = D.dt ? new Date(D.dt + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  scaleSb(); renderFlt(); renderEp(); renderTl(); renderList(); if (AV === 'a') renderActa();
+  if (P && P.cueVideoById) {
+    if (at != null && P.loadVideoById) P.loadVideoById({ videoId: D.yt, startSeconds: Math.max(0, at) }); else P.cueVideoById(D.yt);
+    if (P.setPlaybackRate) P.setPlaybackRate(rate);
+  }
+  zReset();
+}
+let SEASON = null;
+const own = n => /CLARET/i.test(n || '');
+// nom curt: el de la carpeta sense CASA/FORA (p. ex. "MINGUELLA")
+const lab = d => {
+  const c = (d.carpeta || '').split('/').pop().replace(/\s+(CASA|FORA)$/i, '').trim();
+  if (c) return c;
+  return !d.h ? d.ti : own(d.h.l.n) ? shortName(d.h.v.n) : own(d.h.v.n) ? shortName(d.h.l.n) : `${shortName(d.h.l.n)} – ${shortName(d.h.v.n)}`;
+};
+const res = d => d.h ? `${d.h.f[0]}–${d.h.f[1]}` : '';
+const wl = d => { if (!d.h) return ''; const [a, b] = d.h.f, me = own(d.h.l.n) ? 0 : own(d.h.v.n) ? 1 : -1; if (me < 0 || a === b) return ''; return (me === 0 ? a > b : b > a) ? 'w' : 'l'; };
+const jn = d => /PRETEMPORADA/i.test(d.carpeta || d.ti || '') ? 'PRE' : d.j ? 'J' + d.j : '';
+let CUR = null; // partit obert (mode temporada)
+const byDate = () => Object.entries(SEASON.partits).sort((a, b) => (a[1].dt || '').localeCompare(b[1].dt || ''));
+// Equip del partit: la subcarpeta de la temporada (p. ex. 2425/SENIOR/...), si n'hi ha
+const TEAM_NAME = { SENIOR: 'Sènior', JUNIOR: 'Júnior', CADET: 'Cadet', INFANTIL: 'Infantil', MINI: 'Mini' };
+const teamOf = d => { const p = (d.carpeta || '').split('/'), t = p.length > 2 ? p[1].toUpperCase() : ''; return t in TEAM_NAME ? t : ''; }; // PRETEMPORADA etc. no són equips
+const teamLab = t => TEAM_NAME[t] || (t.charAt(0) + t.slice(1).toLowerCase());
+const GOPEN = {}; // desplegables oberts/tancats per l'usuari
+function renderSide(cur) {
+  const list = byDate().reverse();
+  const item = ([k, d]) => `<button class="mi ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><span class="j">${jn(d)}</span><b>${esc(lab(d))}</b><span class="r ${wl(d)}">${res(d)}</span></button>`;
+  const opt = ([k, d]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc([jn(d), lab(d), res(d)].filter(Boolean).join(' · '))}</option>`;
+  const teams = [...new Set(list.map(([, d]) => teamOf(d)))];
+  if (teams.length < 2) {
+    $('#ml').innerHTML = list.map(item).join('');
+    $('#msel').innerHTML = list.map(opt).join('');
+    return;
+  }
+  // Més d'un equip a la temporada: un desplegable per equip (Sènior primer)
+  const order = t => { const i = Object.keys(TEAM_NAME).indexOf(t); return i < 0 ? 99 : i; };
+  teams.sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+  const curTeam = cur && SEASON.partits[cur] ? teamOf(SEASON.partits[cur]) : '';
+  const groups = teams.map(t => [t, list.filter(([, d]) => teamOf(d) === t)]);
+  $('#ml').innerHTML = groups.map(([t, l]) => {
+    const open = t in GOPEN ? GOPEN[t] || t === curTeam : t === curTeam;
+    return `<details class="mg" data-t="${esc(t)}" ${open ? 'open' : ''}><summary>${esc(teamLab(t || 'Altres'))}<span class="n">${l.length}</span></summary>${l.map(item).join('')}</details>`;
+  }).join('');
+  $('#msel').innerHTML = groups.map(([t, l]) => `<optgroup label="${esc(teamLab(t || 'Altres'))}">${l.map(opt).join('')}</optgroup>`).join('');
+}
+$('#ml').addEventListener('toggle', e => { const g = e.target.closest && e.target.closest('.mg'); if (g) GOPEN[g.dataset.t] = g.open; }, true);
+function pick(k, at) {
+  if (!SEASON.partits[k]) return; CUR = k;
+  const qs = new URLSearchParams(location.search); qs.set('p', k);
+  if (FT) qs.set('e', FT); history.replaceState(null, '', '?' + qs.toString());
+  renderSide(k); show(SEASON.partits[k], at);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('#ml').onclick = e => { const b = e.target.closest('.mi'); if (b) pick(b.dataset.k); };
+$('#msel').onchange = e => pick(e.target.value);
+
+/* ===== Dades xifrades amb contrasenya (PBKDF2 + AES-GCM); la clau es recorda en aquest navegador ===== */
+const XF = {
+  it: 600000,
+  b(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); },
+  u(b) { return Uint8Array.from(atob(b), c => c.charCodeAt(0)); },
+  async pipe(u, S) { return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(S)).arrayBuffer()); },
+  async derive(pw, s) {
+    const m = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+    return XF.b(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: XF.u(s), iterations: XF.it }, m, 256)));
+  },
+  key: k => crypto.subtle.importKey('raw', XF.u(k), 'AES-GCM', false, ['encrypt', 'decrypt']),
+  async tanca(obj, c) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), z = await XF.pipe(new TextEncoder().encode(JSON.stringify(obj)), new CompressionStream('gzip'));
+    return { enc: 1, s: c.s, iv: XF.b(iv), d: XF.b(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await XF.key(c.k), z))) };
+  },
+  async obre(j, c) {
+    const z = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: XF.u(j.iv) }, await XF.key(c.k), XF.u(j.d)));
+    return JSON.parse(new TextDecoder().decode(await XF.pipe(z, new DecompressionStream('gzip'))));
+  },
+  get() { try { return JSON.parse(localStorage.getItem('bq.clau') || 'null'); } catch (e) { return null; } },
+  set(c) { try { localStorage.setItem('bq.clau', JSON.stringify(c)); } catch (e) {} },
+  // Demana la contrasenya fins que obre el fitxer j; torna { doc, c }
+  demana(j) {
+    return new Promise(ok => {
+      const o = document.createElement('div');
+      o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#14161bf2;color:#fff;display:flex;align-items:center;justify-content:center;font:16px/1.4 system-ui,sans-serif';
+      const f = 'padding:12px;border-radius:8px;border:1px solid #444a57;background:#20242c;color:#fff;font:inherit;box-sizing:border-box;width:100%;margin:0;';
+      o.innerHTML = `<form style="width:280px;display:flex;flex-direction:column;gap:12px"><label for="xfpw">Contrasenya dels partits</label><input name="username" autocomplete="username" value="basquet" readonly aria-label="Usuari" style="${f}"><input id="xfpw" name="password" type="password" autocomplete="current-password" style="${f}"><button style="${f}background:#2f6fde;border-color:#2f6fde;cursor:pointer">Entrar</button><div role="alert" style="min-height:22px;color:#ff9b9b;font-size:14px"></div></form>`;
+      const inp = o.querySelector('#xfpw'), err = o.querySelector('[role=alert]');
+      ['keydown', 'keyup', 'keypress'].forEach(t => o.addEventListener(t, e => e.stopPropagation()));
+      o.querySelector('form').onsubmit = async e => {
+        e.preventDefault(); err.textContent = 'Un moment…';
+        try { const c = { s: j.s, k: await XF.derive(inp.value, j.s) }, doc = await XF.obre(j, c); XF.set(c); o.remove(); ok({ doc, c }); }
+        catch (x) { err.textContent = 'Contrasenya incorrecta'; inp.select(); }
+      };
+      document.body.appendChild(o); inp.focus();
+    });
+  },
+  async llegeix(j) {
+    if (!j || !j.enc) return { doc: j, c: XF.get() };
+    const c = XF.get();
+    if (c && c.s === j.s) { try { return { doc: await XF.obre(j, c), c }; } catch (e) {} }
+    return XF.demana(j);
+  }
+};
+
+// Selector de temporada: es busquen les temporades publicades (partits/AABB.json) dels últims anys
+const TEAM_OF = { '2425': 'Sènior B Femení · Júnior A Femení' };
+const seasonLab = t => /^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) : t;
+async function seasonPicker(cur) {
+  const y = new Date().getFullYear() % 100 + 1, cands = [];
+  for (let a = y; a > y - 10; a--) cands.push(String(a - 1).padStart(2, '0') + String(a).padStart(2, '0'));
+  const ok = (await Promise.all(cands.map(async t => { try { const r = await fetch(`partits/${t}.json`, { method: 'HEAD', cache: 'no-store' }); return r.ok ? t : null; } catch (e) { return null; } }))).filter(Boolean);
+  if (cur && !ok.includes(cur)) ok.unshift(cur);
+  if (ok.length < 2 && cur) return ok;
+  const el = $('#tsel');
+  el.innerHTML = (cur ? '' : '<option value="">Tria temporada</option>') + ok.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>Temporada ${seasonLab(t)}</option>`).join('');
+  el.classList.add('on');
+  el.onchange = () => { if (el.value) location.href = `${location.pathname}?t=${el.value}`; };
+  return ok;
+}
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  // Sense enllaç de partit (#...) ni temporada: la temporada actual (a partir d'agost, la que comença)
+  const auto = !qs.get('t') && !location.hash.slice(1);
+  const t = qs.get('t') || (auto ? (() => { const d = new Date(), y = d.getFullYear() % 100 - (d.getMonth() < 7 ? 1 : 0), p = n => String(n).padStart(2, '0'); return p(y) + p(y + 1); })() : null);
+  if (t) seasonPicker(t);
+  try {
+    if (t) {
+      const r = await fetch(`partits/${encodeURIComponent(t)}.json?v=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('sense dades');
+      SEASON = (await XF.llegeix(await r.json())).doc; Object.values(SEASON.partits || {}).forEach(normData);
+      const keys = Object.keys(SEASON.partits || {}); if (!keys.length) throw new Error('buit');
+      $('#lay').classList.add('multi'); $('#side').style.display = ''; $('#msel').classList.add('on');
+      $('#eq').textContent = TEAM_OF[t] || 'Sènior A Femení';
+      const first = Object.entries(SEASON.partits).sort((a, b) => (b[1].dt || '').localeCompare(a[1].dt || ''))[0][0];
+      const k = SEASON.partits[qs.get('p')] ? qs.get('p') : first;
+      CUR = k; renderSide(k); show(SEASON.partits[k]);
+    } else show(await unpack(location.hash.slice(1).replace(/^d=/, '')));
+  } catch (e) {
+    $('#ti').textContent = t ? 'Encara no hi ha partits publicats' : 'Enllaç no vàlid';
+    $('#list').innerHTML = '<div class="empty">No hi ha cap partit per mostrar.</div>'; $('#stage').style.display = 'none';
+    if (auto) { const ok = await seasonPicker(null); if (ok.length) { location.replace(`${location.pathname}?t=${ok[0]}`); return; } }
+    if (t) { const ok = await seasonPicker(t); const alt = ok.filter(x => x !== t); if (alt.length) { $('#ti').textContent = `La temporada ${seasonLab(t)} encara no té partits publicats`; $('#list').innerHTML = `<div class="empty">Tria una altra temporada a dalt a la dreta.</div>`; } }
+    return;
+  }
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

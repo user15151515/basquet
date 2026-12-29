@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.5.3
+// @version      2.5.4
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -35,7 +35,9 @@
   // Al menú de Tampermonkey es veu la versió sense obrir el tauler. El @name no pot portar-la: amb un altre nom,
   // Tampermonkey instal·laria una còpia nova en lloc d'actualitzar. En clicar-hi s'obre l'última versió.
   if (window.top === window.self) try {
-    GM_registerMenuCommand(`FCBQ Scripts ${GM_info.script.version} · actualitza`, () => {
+    // Tampermonkey treu de l'etiqueta el nom de l'script i la versió que el segueix: per això no hi ha el nom,
+    // i la versió porta un espai invisible perquè no la reconegui
+    GM_registerMenuCommand(`Versió ${GM_info.script.version.replace('.', '.\u200b')} (clica per actualitzar)`, () => {
       // L'enllaç de main pot donar fins a 5 minuts la versió anterior: s'obre el del darrer canvi, que és sempre el bo
       const open = (ref) => GM_openInTab(`https://raw.githubusercontent.com/user15151515/basquet/${ref}/actes-visor.user.js`, { active: true });
       GM_xmlhttpRequest({ method: 'GET', url: 'https://api.github.com/repos/user15151515/basquet/commits/main?t=' + Date.now(), headers: { Accept: 'application/vnd.github.sha' }, timeout: 8000,

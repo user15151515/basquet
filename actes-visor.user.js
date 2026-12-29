@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.5.2
+// @version      2.5.3
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -35,7 +35,13 @@
   // Al menú de Tampermonkey es veu la versió sense obrir el tauler. El @name no pot portar-la: amb un altre nom,
   // Tampermonkey instal·laria una còpia nova en lloc d'actualitzar. En clicar-hi s'obre l'última versió.
   if (window.top === window.self) try {
-    GM_registerMenuCommand(`FCBQ Scripts ${GM_info.script.version} · actualitza`, () => GM_openInTab('https://raw.githubusercontent.com/user15151515/basquet/main/actes-visor.user.js', { active: true }));
+    GM_registerMenuCommand(`FCBQ Scripts ${GM_info.script.version} · actualitza`, () => {
+      // L'enllaç de main pot donar fins a 5 minuts la versió anterior: s'obre el del darrer canvi, que és sempre el bo
+      const open = (ref) => GM_openInTab(`https://raw.githubusercontent.com/user15151515/basquet/${ref}/actes-visor.user.js`, { active: true });
+      GM_xmlhttpRequest({ method: 'GET', url: 'https://api.github.com/repos/user15151515/basquet/commits/main?t=' + Date.now(), headers: { Accept: 'application/vnd.github.sha' }, timeout: 8000,
+        onload: (r) => { const sha = String(r.responseText || '').trim(); open(r.status === 200 && /^[0-9a-f]{40}$/.test(sha) ? sha : 'main'); },
+        onerror: () => open('main'), ontimeout: () => open('main') });
+    });
   } catch (e) { /* res */ }
 
   /* ================= Seguint: arrencada i pas de dades de l'script antic ================= */

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.2.1
+// @version      2.3.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -588,18 +588,38 @@
   const DELAY_MS = 300;      // pausa entre peticions de cada fil
   const TERRITORIALS = { '1': 'Catalunya', '2': 'Barcelona', '3': 'Girona', '4': 'Lleida', '5': 'Tarragona', '7': 'Tot Bàsquet' };
 
+  // Si la web n'afegeix cap de nou, també es té en compte
+  document.querySelectorAll('#territorial option').forEach((o) => { if (o.value && o.value !== '0' && !TERRITORIALS[o.value]) TERRITORIALS[o.value] = o.textContent.trim(); });
+  const SEXES = [...new Set(['F', 'M', ...[...document.querySelectorAll('#genere option')].map((o) => o.value).filter((v) => v && v !== '0')])];
+
   const cache = new Map();   // url del grup -> textos de la pàgina (per no tornar-los a baixar)
   let running = false;
   let stopFlag = false;
 
   const $ = (id) => document.getElementById(id);
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Pausa que també va a l'hora amb la pestanya en segon pla (Chrome hi frena setTimeout fins a 1 cop per minut)
+  const sleep = (() => {
+    const wait = new Map();
+    let w = null, n = 0;
+    try {
+      w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' })));
+      w.onmessage = (e) => { const f = wait.get(e.data); wait.delete(e.data); if (f) f(); };
+      w.onerror = () => { w = null; };
+    } catch (e) { w = null; }
+    return (ms) => new Promise((r) => {
+      setTimeout(r, ms);
+      if (w) { wait.set(++n, r); w.postMessage([n, ms]); }
+    });
+  })();
   const norm = (s) => s
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[.'’`´·]/g, '')
     .replace(/[^a-z0-9ñç]+/g, ' ')
     .trim();
+  // norm amb memòria i espais als costats: els mateixos noms es comparen milers de vegades
+  const normMemo = new Map();
+  const normC = (s) => { let n = normMemo.get(s); if (n === undefined) normMemo.set(s, n = ' ' + norm(s || '') + ' '); return n; };
 
   // ---------- UI: contenidor d'eines desplegables ----------
   const css = document.createElement('style');
@@ -609,7 +629,7 @@
     #bq-tools summary{cursor:pointer;padding:10px 16px;font-weight:700;color:#1f4c78;list-style:none;user-select:none}
     #bq-tools summary::-webkit-details-marker{display:none}
     #bq-tools summary::before{content:'\\25B8  '}
-    #bq-tools details[open] summary::before{content:'\\25BE  '}
+    #bq-tools details[open]>summary::before{content:'\\25BE  '}
     #bq-tools .bq-body{padding:0 16px 16px}
     #bq-tools .bq-help{color:#555;margin-bottom:10px;font-size:12px}
     #bq-tools .bq-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
@@ -749,9 +769,15 @@
       const terrs = territorial && territorial !== '0' ? [territorial] : Object.keys(TERRITORIALS);
       const oneTerr = terrs.length === 1;
 
+      // Si la temporada és a les dades locals, no cal demanar la llista
+      await LIB.ready;
+      const S = LIB.s.get(+temporada);
+      const local = !!(S && S.llista && S.llista.ok);
+
       // 1) Categories
       let cats = [];
-      if (oneTerr && categoria && categoria !== '0') {
+      if (local) { /* res */ }
+      else if (oneTerr && categoria && categoria !== '0') {
         cats.push({ t: terrs[0], value: categoria, label: catSel.options[catSel.selectedIndex].textContent.trim() });
       } else {
         setStatus('Carregant categories…');
@@ -763,8 +789,12 @@
       }
 
       // 2) Grups
-      setStatus(`Carregant grups de ${cats.length} categories…`);
+      if (!local) setStatus(`Carregant grups de ${cats.length} categories…`);
       const groups = [];
+      if (local) for (const g of Object.values(S.grups)) {
+        const k = g.k.find((x) => x[0] === genere && terrs.includes(x[1]) && (!oneTerr || !categoria || categoria === '0' || x[2] === categoria));
+        if (k) groups.push({ url: g.u, group: g.l, cat: k[3], terr: oneTerr ? '' : TERRITORIALS[k[1]], names: g.st ? libNames(S, g) : [] });
+      }
       const seenUrls = new Set();
       await pool(cats, async (c) => {
         const opts = await getOptions(`${BASE}/ajax/combo_competicions_ant2/${c.value}/${genere}/${c.t}/${temporada}`);
@@ -784,7 +814,8 @@
 
       await pool(groups, async (g) => {
         try {
-          const { texts, cached } = await groupTexts(g.url);
+          const { texts, cached } = g.names && g.names.length
+            ? { texts: g.names.map((raw) => ({ raw, n: normC(raw) })), cached: true } : await groupTexts(g.url);
           const hits = [...new Set(texts.filter((x) => matches(x.n, tokens)).map((x) => x.raw))];
           if (hits.length) { found++; addRow(g, hits.slice(0, 6)); }
           done++; progress();
@@ -829,6 +860,7 @@
     .map((o) => parseInt(o.value, 10)).filter((v) => v >= FIRST_STATS_SEASON).sort((a, b) => b - a);
   const CURRENT = SEASONS[0];
   const seasonLabel = (s) => `${s}-${String(s + 1).slice(2)}`;
+  const seasonEnd = (s) => Date.UTC(s + 1, 6, 1);   // 1 de juliol: ja no canvia res
   const fmt1 = (x) => x.toFixed(1).replace('.', ',');
 
   const YOUTH = / sots | u\d\d | junior | cadet | infantil | pre infantil |preinfantil|mini|escol/;
@@ -883,6 +915,13 @@
       get: (k) => tx('readonly', (s) => s.get(k)),
       set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
       clear: () => tx('readwrite', (s) => s.clear()),
+      // [clau, valor] de totes les claus que comencen per un prefix
+      range: async (p) => {
+        const R = IDBKeyRange.bound(p, p + '\uffff');
+        const [k, v] = await Promise.all([tx('readonly', (s) => s.getAllKeys(R)), tx('readonly', (s) => s.getAll(R))]);
+        return k.length === v.length ? k.map((x, i) => [x, v[i]]) : [];
+      },
+      putSeason: (season, S) => tx('readwrite', (s) => { s.put(S, 'lib:' + season); s.delete(IDBKeyRange.bound(`lj:${season}:`, `lj:${season}:\uffff`)); }),
       // Esborra les claus que comencen per un prefix
       delPrefix: (p) => tx('readwrite', (s) => s.delete(IDBKeyRange.bound(p, p + '\uffff'))),
     };
@@ -916,13 +955,16 @@
     refreshBusy = true;
     try {
       while (refreshQ.length) {
-        while (running) await sleep(2000);
+        while (running || LIB.on) await sleep(2000);
         const [key, loader] = refreshQ.shift();
         try {
           const d = await loader();
+          if (d === undefined) { refreshing.delete(key); await sleep(500); continue; }   // ja s'ha desat pel seu compte
           mem.set(key, d); memT.set(key, Date.now());
           try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
-        } catch (e) { /* ja es tornarà a provar */ }
+        } catch (e) {   // ja es tornarà a provar; sense accés, no s'insisteix
+          if (e instanceof TokenError || e instanceof CaptchaError) { refreshQ.length = 0; refreshing.clear(); }
+        }
         refreshing.delete(key);
         await sleep(500);
       }
@@ -930,7 +972,8 @@
   }
   const memT = new Map();   // quan es va desar cada clau que és a memòria
   async function cached(key, season, loader) {
-    const stale = (t) => season >= CURRENT && Date.now() - t >= TTL_CURRENT;
+    // Temporades passades: només és definitiu el que es va desar un cop acabades
+    const stale = (t) => (season >= CURRENT ? Date.now() - t >= TTL_CURRENT : t < seasonEnd(season));
     if (mem.has(key)) {
       cacheHits++;
       if (stale(memT.get(key) || 0)) refreshLater(key, loader);
@@ -944,6 +987,7 @@
       return v.d;
     }
     const d = await loader();                       // si falla, no es desa res
+    if (DETAIL.some((p) => key.startsWith(p))) LIB.dirtyF = true;
     mem.set(key, d); memT.set(key, Date.now());
     try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
     return d;
@@ -991,7 +1035,7 @@
   // Es comença amb 2 alhora; al primer tall, una sola per a la resta de la sessió.
   let pauseUntil = 0, strikes = 0, inflight = 0, lastStart = 0, MAX_INFLIGHT = 2;
   const GAP_MS = 250;
-  async function apiGet(url) {
+  async function apiGet(url, info) {   // info.code: resposta del servidor (per saber per què no hi ha dades)
     for (let i = 0; i < 6; i++) {
       if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
       while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
@@ -1002,6 +1046,7 @@
       try {
         NET.req++;
         const r = await fetchT(url, { headers: { Authorization: 'Bearer ' + token } });
+        if (info) info.code = r.status;
         if (r.status === 401) { token = null; continue; }
         if (r.status === 410) throw new GoneError('gone');   // servei retirat
         // 404/500: sense estadística. 403: la federació no en deixa veure les dades. No es reintenta:
@@ -1079,21 +1124,23 @@
   // games[id] = [[data, rival, punts a favor, punts en contra], ...] per als rècords d'equip.
   // Plantilla d'un equip. Les xifres de l'API nova són de tota la temporada de l'equip, i un mateix equip
   // surt a diversos grups (fase prèvia, fase final...): es demana un sol cop per sessió.
+  function parseRoster(ts, uuid, name) {
+    const club = (ts.header && ts.header.club && ts.header.club.name) || '';
+    const p = (ts.roster || []).map((x) => {
+      const acc = (x.totals && x.totals.accumulated) || {};
+      const sec = (x.totals && x.totals.computed && x.totals.computed.seconds) || 0;
+      return [x.name || '', x.uuid, uuid, x.gamesPlayed || 0, acc.pts || 0, Math.round(sec / 60)];
+    });
+    const games = (ts.games || []).filter((g) => g.teamPoints != null && g.opponentPoints != null)
+      .map((g) => [g.date || '', (g.opponent && g.opponent.name) || '', g.teamPoints, g.opponentPoints]);
+    return { team: [(ts.header && ts.header.team && ts.header.team.name) || name, club, uuid], p, games };
+  }
   const TEAM_ROSTER = new Map();   // uuid -> Promise<{ team, p, games } | null>
   function teamRoster(uuid, name) {
+    const L = libTeam(uuid);
+    if (L) return Promise.resolve({ team: [L.T.n, L.T.c, uuid], p: L.T.p.map((x) => [x[0], x[1], uuid, x[2], x[3], x[4]]), games: L.T.g || [] });
     if (!TEAM_ROSTER.has(uuid)) {
-      const pr = apiGet(`${MSSTATS}/teams/${uuid}/stats`).then((ts) => {
-        if (!ts) return null;
-        const club = (ts.header && ts.header.club && ts.header.club.name) || '';
-        const p = (ts.roster || []).map((x) => {
-          const acc = (x.totals && x.totals.accumulated) || {};
-          const sec = (x.totals && x.totals.computed && x.totals.computed.seconds) || 0;
-          return [x.name || '', x.uuid, uuid, x.gamesPlayed || 0, acc.pts || 0, Math.round(sec / 60)];
-        });
-        const games = (ts.games || []).filter((g) => g.teamPoints != null && g.opponentPoints != null)
-          .map((g) => [g.date || '', (g.opponent && g.opponent.name) || '', g.teamPoints, g.opponentPoints]);
-        return { team: [(ts.header && ts.header.team && ts.header.team.name) || name, club, uuid], p, games };
-      });
+      const pr = apiGet(`${MSSTATS}/teams/${uuid}/stats`).then((ts) => (ts ? parseRoster(ts, uuid, name) : null));
       pr.catch(() => TEAM_ROSTER.delete(uuid));   // si falla, es podrà tornar a demanar
       TEAM_ROSTER.set(uuid, pr);
     }
@@ -1138,7 +1185,7 @@
   // Temporades passades: si ja hi ha la versió antiga a la memòria cau, es fa servir (és instantània i
   // porta valoració); si no, API nova. Temporada actual: sempre API nova.
   async function loadPlayers(season, groupId) {
-    let d = season < CURRENT ? await peekCache(`pl2:${groupId}`) : null;
+    let d = libData(season, groupId) || (season < CURRENT ? await peekCache(`pl2:${groupId}`) : null);
     if (d) cacheHits++;
     else d = await fillMissingTeams(season, groupId, await loadPlayersNew(season, groupId));
     Object.entries(d.teams || {}).forEach(([id, t]) => {
@@ -1158,6 +1205,25 @@
       for (const x of [0, 25, 50, 75]) for (const d of ['asc', 'desc']) out.push(`minTeamGamesPct=${x}&sort=${s}&dir=${d}`);
     return out;
   })();
+  // Files del rànquing d'un grup que són dels equips indicats (noms normalitzats)
+  async function rankingRows(groupUuid, missing, patience = 5) {
+    const rows = new Map(), seenAll = new Set();
+    let total = Infinity, idle = 0;
+    for (const q of FB_QUERIES) {
+      if (seenAll.size >= total || idle >= (rows.size ? 12 : patience)) break;
+      const j = await apiGet(`${MSSTATS}/groups/${groupUuid}/stats/players?limit=50&mode=total&${q}`);
+      if (!j || !j.rows) { if (q === FB_QUERIES[0]) break; idle++; continue; }
+      if (q.startsWith('minTeamGamesPct=0&') && j.totalEligible != null) total = Math.min(total, j.totalEligible);
+      let fresh = 0;
+      j.rows.forEach((x) => {
+        const tn = (x.team && x.team.name) || '', k = x.uuid + '|' + norm(tn);
+        seenAll.add(k);   // comptador global per saber quan ja les tenim totes
+        if (missing.has(norm(tn)) && !rows.has(k)) { rows.set(k, x); fresh++; }
+      });
+      idle = fresh ? 0 : idle + 1;
+    }
+    return { rows: [...rows.values()], seen: seenAll.size, total };
+  }
   async function fillMissingTeams(season, groupId, d) {
     if (!d || d.fb) return d;
     const gt = await loadGroupTeams(season, groupId);
@@ -1165,26 +1231,8 @@
     const missing = new Set(gt.teams.filter(([u, n]) => !(u && d.teams && d.teams[u]) && !haveNames.has(norm(n))).map(([, n]) => norm(n)));
     let nd = { ...d, fb: 1 };
     if (missing.size && gt.groupUuid) {
-      const rows = new Map(), seenAll = new Set();
-      let total = Infinity, idle = 0;
-      for (const q of FB_QUERIES) {
-        if (seenAll.size >= total || idle >= 12) break;
-        const j = await apiGet(`${MSSTATS}/groups/${gt.groupUuid}/stats/players?limit=50&mode=total&${q}`);
-        if (!j || !j.rows) { if (q === FB_QUERIES[0]) break; idle++; continue; }
-        if (q.startsWith('minTeamGamesPct=0&')) total = Math.min(total, j.totalEligible || Infinity);
-        let fresh = 0;
-        j.rows.forEach((x) => {
-          const tn = (x.team && x.team.name) || '';
-          if (!missing.has(norm(tn))) return;
-          const k = x.uuid + '|' + norm(tn);
-          if (!rows.has(k)) { rows.set(k, x); fresh++; }
-        });
-        // comptador global per saber quan ja les tenim totes
-        j.rows.forEach((x) => seenAll.add(x.uuid + '|' + norm((x.team && x.team.name) || '')));
-        idle = fresh ? 0 : idle + 1;
-      }
       const teams = { ...(d.teams || {}) }, p = [...(d.p || [])];
-      for (const x of rows.values()) {
+      for (const x of (await rankingRows(gt.groupUuid, missing)).rows) {
         const tn = (x.team && x.team.name) || '';
         const id = `x${groupId}_${norm(tn).replace(/[^a-z0-9]+/g, '_')}`;   // sense guió: totals del grup, no de temporada
         if (!teams[id]) teams[id] = [tn, '', null];
@@ -1199,7 +1247,7 @@
   }
   // Per a les files que vénen de la memòria cau antiga (id d'equip numèric): busca l'uuid per nom dins el grup
   async function ensureTeamUuid(season, groupId, teamId, teamName) {
-    if (!groupId || TEAM_UUID.has(String(teamId))) return TEAM_UUID.get(String(teamId));
+    if (!groupId || TEAM_UUID.has(String(teamId)) || libData(season, groupId)) return TEAM_UUID.get(String(teamId));
     try {
       const gt = await loadGroupTeams(season, groupId);
       const n = norm(teamName || '');
@@ -1208,6 +1256,577 @@
     } catch (e) { /* res */ }
     return TEAM_UUID.get(String(teamId));
   }
+
+  // =====================================================================
+  //  DADES LOCALS
+  //  Còpia pròpia de totes les temporades: un fitxer per temporada en una carpeta de l'usuari
+  //  (OneDrive, compartida entre ordinadors) i una còpia de treball a IndexedDB. Les cerques la
+  //  fan servir primer; a la federació només s'hi demana el que no hi és.
+  //  Temporada: { any, llista:{t,ok}, verif, upd, updIni, prova, grups:{id:G}, equips:{clau:T} }
+  //  G: { k:[[sexe,terr,codi,categoria]], l:nom, u:url, st:'ok'|'no', t, e:[claus], n:[equips sense dades], part }
+  //  T: { n:nom, c:club, uu:uuid, p:[[nom,uuid,PJ,punts,minuts]], g:[partits], t }
+  //  Clau d'equip: el seu uuid (totals de temporada) o "grup|id" (totals d'aquell grup).
+  // =====================================================================
+  const DIR_NAME = 'Dades FCBQ';
+  const DETAIL = ['pt2:', 'ev2:', 'tg:', 'res:'];   // detall de fitxes i rècords ja consultats
+  const WEEK = 7 * 864e5;
+  const LIB = { s: new Map(), parent: null, dir: null, perm: '', on: false, stop: false, first: null, msg: '', now: '', good: null,
+    seen: {}, dirty: new Set(), dirtyF: false, bad: new Set(), lastFlush: Date.now(), q: Promise.resolve(), open: new Set(), ready: null };
+  // Una temporada passada és definitiva quan s'ha baixat un cop acabada (1 de juliol)
+  const minT = (season) => (season < CURRENT ? seasonEnd(season) : 0);
+  const newSeason = (any) => ({ v: 1, any, llista: null, prova: {}, grups: {}, equips: {} });
+  const libS = (season) => { if (!LIB.s.has(season)) LIB.s.set(season, newSeason(season)); return LIB.s.get(season); };
+  const isDone = (season, g) => !!g.st && g.t >= minT(season);
+  const pendingOf = (S) => Object.keys(S.grups).filter((id) => !isDone(S.any, S.grups[id]));
+  const listed = (S) => !!(S && S.llista && S.llista.ok && S.llista.t >= minT(S.any));
+  const isComplete = (S) => listed(S) && !pendingOf(S).length && (S.any < CURRENT ? S.verif >= minT(S.any) : !!S.upd);
+  const needsUpdate = (S) => S.any >= CURRENT && isComplete(S) && (!!S.updIni || Date.now() - S.upd > WEEK);
+
+  function register(key, T) {
+    const id = key.includes('|') ? key.split('|')[1] : key;
+    if (T.uu) TEAM_UUID.set(id, T.uu);
+    if (T.c && T.n) TEAM_CLUB.set(norm(T.n), T.c);
+  }
+  // Dades d'un grup en el format que fan servir les cerques, o null si no és a la còpia local
+  function libData(season, id) {
+    const S = LIB.s.get(season), g = S && S.grups[id];
+    if (!g || !g.st) return null;
+    const teams = {}, games = {}, list = [], used = new Set();
+    for (const key of g.e || []) {
+      let k = key, T = S.equips[key];
+      if (T && T.uu && S.equips[T.uu]) { k = T.uu; T = S.equips[k]; }   // si hi ha els totals de temporada, manen
+      if (!T || used.has(k)) continue;
+      used.add(k);
+      const tid = k.includes('|') ? k.split('|')[1] : k;
+      teams[tid] = [T.n, T.c, T.uu || null];
+      if (T.g) games[tid] = T.g;
+      list.push([tid, T]);
+    }
+    return { teams, games, t: g.t, p: { * [Symbol.iterator]() { for (const [tid, T] of list) for (const x of T.p) yield [x[0], x[1], tid, x[2], x[3], x[4]]; } } };
+  }
+  const libTeam = (uuid) => {
+    for (const S of LIB.s.values()) { const T = S.equips[uuid]; if (T && T.t >= minT(S.any)) return { S, T }; }
+    return null;
+  };
+  // Grups d'una temporada que compleixen els filtres (null si la llista local no és completa)
+  function libGroups(season, f) {
+    const S = LIB.s.get(season);
+    if (!S || !S.llista || !S.llista.ok) return null;
+    const out = [];
+    for (const [id, g] of Object.entries(S.grups)) {
+      const k = g.k.find(([sex, terr, , cat]) => f.sexes.includes(sex) && f.terrs.includes(terr) && (!f.age || f.age.test(normC(cat))));
+      if (k) out.push({ id, url: g.u, label: g.l, season, cat: k[3], terr: TERRITORIALS[k[1]] || '' });
+    }
+    return out;
+  }
+  const libNames = (S, g) => [...(g.e || []).map((k) => S.equips[k] && S.equips[k].n), ...(g.n || [])].filter(Boolean);
+
+  // ---------- Desar i ajuntar ----------
+  // Ajunta b dins de a: sempre guanya el més nou i no es perd res (dos ordinadors poden baixar alhora)
+  function mergeSeason(a, b) {
+    for (const [id, g] of Object.entries(b.grups || {})) {
+      const o = a.grups[id];
+      if (!o) { if (g.st || !a.llista || !a.llista.ok || (b.llista && b.llista.t > a.llista.t)) a.grups[id] = g; }
+      else if (g.st && (!o.st || g.t > o.t)) a.grups[id] = g;
+    }
+    for (const [k, T] of Object.entries(b.equips || {})) if (!a.equips[k] || T.t > a.equips[k].t) { a.equips[k] = T; register(k, T); }
+    if (b.llista && (!a.llista || (b.llista.ok && (!a.llista.ok || b.llista.t > a.llista.t)))) a.llista = b.llista;
+    for (const k of ['verif', 'upd', 'updIni']) if (b[k] && !(a[k] >= b[k])) a[k] = b[k];
+    if (a.updIni && a.upd >= a.updIni) delete a.updIni;
+    for (const [c, v] of Object.entries(b.prova || {})) a.prova[c] = Math.max(a.prova[c] || 0, v);
+  }
+  // Empremta del contingut: si no canvia, no cal tornar a escriure el fitxer
+  const sig = (S) => {
+    let n = 0, t = (S.llista ? S.llista.t : 0) + (S.verif || 0) + (S.upd || 0) + (S.updIni || 0);
+    for (const g of Object.values(S.grups)) { n++; t += g.st ? g.t : 1; }
+    for (const T of Object.values(S.equips)) { n++; t += T.t; }
+    return n + '/' + t;
+  };
+  const fileOf = (season) => seasonLabel(season) + '.json';
+
+  async function readJSON(fh) {
+    const file = await fh.getFile();
+    return { t: file.lastModified, j: JSON.parse(await file.text()) };
+  }
+  async function writeJSON(name, obj) {
+    const fh = await LIB.dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();   // escriu en un fitxer temporal i el substitueix en tancar: mai queda a mitges
+    await w.write(JSON.stringify(obj));
+    await w.close();
+    LIB.seen[name] = (await fh.getFile()).lastModified;
+  }
+  // Llegeix els fitxers que han canviat (també les còpies que fa OneDrive si hi ha conflicte)
+  async function readFolder(onlySeason) {
+    const extra = new Set();   // temporades que a la carpeta no estan al dia
+    const sigs = new Map();
+    for await (const [name, fh] of LIB.dir.entries()) {
+      const m = fh.kind === 'file' && name.match(/^(\d{4})-\d\d.*\.json$/);
+      if (!m || (onlySeason && +m[1] !== onlySeason)) continue;
+      const season = +m[1];
+      if (LIB.seen[name] && Object.keys(libS(season).grups).length && (await fh.getFile()).lastModified === LIB.seen[name]) { if (name === fileOf(season)) sigs.set(season, null); continue; }
+      let r;
+      try { r = await readJSON(fh); if (!r.j || r.j.any !== season) throw new Error('format'); LIB.bad.delete(season); }
+      catch (e) {
+        if ((await fh.getFile().catch(() => ({ size: 1 }))).size === 0) continue;   // fitxer buit d'una escriptura tallada
+        LIB.bad.add(season); continue;                            // no es toca un fitxer que no s'ha pogut llegir
+      }
+      mergeSeason(libS(season), r.j);
+      LIB.seen[name] = r.t;
+      if (name === fileOf(season)) sigs.set(season, sig(r.j));
+      LIB.touched.add(season);
+    }
+    for (const [season, S] of LIB.s) {
+      if (onlySeason && season !== onlySeason) continue;
+      if (!Object.keys(S.grups).length) continue;
+      const s = sigs.get(season);
+      if (s === undefined || (s !== null && s !== sig(S))) extra.add(season);
+    }
+    return extra;
+  }
+  LIB.touched = new Set();
+  const saveMeta = () => idb.set('lib:meta', { seen: LIB.seen, good: LIB.good, on: LIB.on }).catch(() => {});
+  const serial = (fn) => (LIB.q = LIB.q.then(fn, fn));   // una sola lectura/escriptura alhora
+
+  // Desa les temporades canviades al navegador i a la carpeta
+  const flush = () => serial(async () => {
+    LIB.lastFlush = Date.now();
+    const seasons = [...LIB.dirty];
+    for (const season of seasons) {
+      LIB.dirty.delete(season);
+      let saved = false;
+      try {
+        if (LIB.dir && LIB.perm === 'granted') {
+          await readFolder(season);                 // l'altre ordinador hi pot haver escrit
+          if (!LIB.bad.has(season)) { await writeJSON(fileOf(season), libS(season)); saved = true; }
+          LIB.err = LIB.bad.size ? `No puc llegir ${[...LIB.bad].map(fileOf).join(', ')}` : '';
+        }
+      } catch (e) { LIB.err = 'No s\'ha pogut desar a la carpeta. Ho tornaré a provar.'; LIB.retry = LIB.retry || new Set(); LIB.retry.add(season); }
+      if (!saved) delete LIB.seen[fileOf(season)];   // la propera vegada es torna a comparar amb la carpeta
+      // Al navegador: la temporada sencera i, dins la mateixa operació, fora el diari dels grups ja inclosos
+      await idb.putSeason(season, libS(season)).catch(() => {});
+    }
+    if (LIB.retry) { for (const s of LIB.retry) LIB.dirty.add(s); LIB.retry = null; }
+    if (LIB.dirtyF && LIB.dir && LIB.perm === 'granted') { LIB.dirtyF = false; await syncDetails().catch(() => { LIB.dirtyF = true; }); }
+    await saveMeta();
+    paintLib();
+  });
+
+  // Detall de jugadores i partits ja consultat: també es comparteix entre ordinadors
+  async function syncDetails() {
+    const name = 'fitxes.json';
+    let file = {};
+    try {
+      const fh = await LIB.dir.getFileHandle(name);
+      if ((await fh.getFile()).size) file = (await readJSON(fh)).j;
+    } catch (e) { if (e.name !== 'NotFoundError') return; }
+    const mine = {};
+    for (const p of DETAIL) for (const [k, v] of await idb.range(p)) mine[k] = v;
+    let extra = false;
+    for (const [k, v] of Object.entries(mine)) if (!file[k] || v.t > file[k].t) { extra = true; }
+    for (const [k, v] of Object.entries(file)) if (!mine[k] || v.t > mine[k].t) { mine[k] = v; mem.delete(k); await idb.set(k, v); }
+    if (extra) await writeJSON(name, mine);
+  }
+
+  async function connect() {
+    LIB.dir = LIB.parent.name === DIR_NAME ? LIB.parent : await LIB.parent.getDirectoryHandle(DIR_NAME, { create: true });
+    LIB.perm = 'granted';
+    await serial(async () => {
+      LIB.now = 'Obrint…'; paintLib();
+      LIB.touched.clear();
+      const extra = await readFolder();
+      for (const s of new Set([...extra, ...LIB.touched])) LIB.dirty.add(s);
+      for (const s of LIB.touched) if (!extra.has(s)) { LIB.dirty.delete(s); await idb.putSeason(s, libS(s)).catch(() => {}); }
+      LIB.err = LIB.bad.size ? `No puc llegir ${[...LIB.bad].map(fileOf).join(', ')}` : '';
+      LIB.dirtyF = true;
+      LIB.now = '';
+    });
+    await flush();
+  }
+  const picker = () => [typeof unsafeWindow === 'undefined' ? null : unsafeWindow, window].find((w) => w && typeof w.showDirectoryPicker === 'function');
+  async function chooseFolder() {
+    const h = await picker().showDirectoryPicker({ id: 'fcbq', mode: 'readwrite', startIn: 'documents' });
+    LIB.parent = h;
+    LIB.seen = {};
+    await idb.set('lib:dir', h);
+    await connect();
+  }
+
+  // ---------- Baixada ----------
+  class BlockedError extends Error {}
+  // Com cached(), però només accepta còpies fetes a partir de "since"
+  async function fresh(key, since, loader) {
+    let v = null;
+    try { v = await idb.get(key); } catch (e) { /* res */ }
+    if (v && v.t >= since) return v.d;
+    const d = await loader();
+    mem.set(key, d); memT.set(key, Date.now());
+    try { await idb.set(key, { t: Date.now(), d }); } catch (e) { /* res */ }
+    await sleep(DELAY_MS);
+    return d;
+  }
+  // Llista de tots els grups dels desplegables: tots els sexes, territorials i categories (sense cap filtre)
+  async function libList(season, since, verb) {
+    const S = libS(season), found = new Map();
+    let errors = 0, n = 0;
+    const step = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof CaptchaError) throw e; errors++; return []; } };
+    const cats = [];
+    for (const sex of SEXES) for (const terr of Object.keys(TERRITORIALS)) {
+      if (LIB.stop) return false;
+      LIB.now = `${verb} la llista de grups…`; paintLib();
+      for (const c of await step(() => fresh(`cat:${season}/${sex}/${terr}`, since, () => optionsRetry(`${BASE}/ajax/combo_categories2/${sex}/${terr}/${season}`)))) cats.push([sex, terr, c.value, c.label]);
+    }
+    for (const [sex, terr, code, label] of cats) {
+      if (LIB.stop) return false;
+      while (running && !LIB.stop) await sleep(1000);
+      LIB.now = `${verb} la llista de grups… ${++n}/${cats.length}`; paintLib();
+      const gs = await step(() => fresh(`grp:${season}/${sex}/${terr}/${code}`, since, async () =>
+        (await optionsRetry(`${BASE}/ajax/combo_competicions_ant2/${code}/${sex}/${terr}/${season}`))
+          .map((o) => ({ id: (o.value.match(/resultats\/(\d+)/) || [])[1], url: o.value, label: o.label })).filter((g) => g.id)));
+      for (const g of gs) {
+        const o = found.get(g.id) || { l: g.label, u: g.url, k: [] };
+        o.k.push([sex, terr, code, label]);
+        found.set(g.id, o);
+      }
+    }
+    for (const [id, o] of found) S.grups[id] = { ...(S.grups[id] || {}), ...o };
+    const good = !errors && (found.size || season === CURRENT);   // la temporada nova pot no tenir grups encara
+    if (good) {
+      // Grups que la federació ja no llista: si no se'n té res, no compten
+      for (const [id, g] of Object.entries(S.grups)) if (!found.has(id) && !g.st) delete S.grups[id];
+      S.llista = { t: Date.now(), ok: true };
+    } else if (!listed(S)) S.llista = { t: Date.now(), ok: false };
+    LIB.dirty.add(season);
+    if (!good) throw new Error('llista');
+    return true;
+  }
+
+  // Un "no" del servidor (403/500) pot voler dir "sense dades" o "t'he tallat". Es distingeix
+  // demanant un equip que segur que en té: si tampoc respon, ens han tallat i no es dona res per buit.
+  async function assertNotBlocked() {
+    if (!LIB.good) return false;
+    if (await apiGet(`${MSSTATS}/teams/${LIB.good}/stats`)) return true;
+    throw new BlockedError('blocked');
+  }
+
+  // Baixa un grup. since: les dades d'equip anteriors a aquesta data es tornen a demanar.
+  // Retorna false si encara no es pot saber si el grup és buit (es repassa al final).
+  async function libGroup(season, id, since) {
+    const S = libS(season), g = S.grups[id], t0 = Date.now();
+    let asOf = t0;   // data de la dada més antiga que s'ha aprofitat
+    const md = await esbGet(`FCBQWeb/resultats/${id}`);
+    const done = (o) => {
+      Object.assign(g, { part: undefined }, o, { t: asOf });
+      const eq = {}; for (const k of g.e || []) if (S.equips[k]) eq[k] = S.equips[k];
+      LIB.dirty.add(season);
+      return idb.set(`lj:${season}:${id}`, { g, eq, prova: S.prova }).catch(() => {}).then(() => true);   // diari: si es tanca de cop, no es perd
+    };
+    if (!md || !md.group) return done({ st: 'no', e: [], n: [] });
+    // Actualització: si no hi ha hagut cap jornada des de l'última vegada, no cal demanar els equips
+    const rounds = Object.values(md.rounds || {}).map((r) => Date.parse(r.date)).filter(Boolean);
+    if (g.st && g.t >= minT(season) && rounds.length && !rounds.some((d) => d > g.t - 4 * 864e5 && d < t0 + 864e5)) return done({ st: g.st });
+
+    // Tots els equips que consten al grup, surtin o no a les estadístiques
+    const cand = new Map();
+    const addName = (name, uuid) => {
+      const n = norm(name || ''); if (!n) return;
+      const o = cand.get(n);
+      if (!o) cand.set(n, { name, uuid: uuid || null }); else if (uuid && !o.uuid) o.uuid = uuid;
+      else if (uuid && o.uuid !== uuid) cand.set(n + '#' + uuid, { name, uuid });   // dos equips amb el mateix nom
+    };
+    [md.restCurrentRound, md.restNextRound].forEach((r) => r && Object.values(r).forEach((n) => typeof n === 'string' && addName(n)));
+    (md.standing || []).forEach((s) => addName(s.teamName));
+    Object.values(md.rounds || {}).forEach((r) => Object.values(r.matches || {}).forEach((m) => { addName(m.nameLocalTeam); addName(m.nameVisitorTeam); }));
+
+    // La federació diu si el grup té estadístiques públiques de jugadors. Quan diu que no, es comprova
+    // amb un grup de cada categoria i, si és cert, no es pregunta equip per equip.
+    const cat = g.k[0].slice(0, 1).concat(g.k[0][3]).join('|');
+    const open = md.group.dmrVisiblePublicPlayerStats !== '0' || S.prova[cat] === 2;
+    const sample = !open && !S.prova[cat];
+    const uuid = md.group.groupUuid;
+    let doubt = false;
+    const known = new Set();   // equips que surten a les estadístiques del grup
+    if ((open || sample) && uuid) {
+      const info = {};
+      const gs = await apiGet(`${MSSTATS}/groups/${uuid}/stats`, info);
+      if (!gs && info.code !== 404) doubt = true;
+      ((gs && gs.teams) || []).forEach((t) => { if (!t) return; addName(t.name || t.uuid, t.uuid && t.uuid !== 'null' ? t.uuid : null); known.add(norm(t.name || '')); });
+    }
+
+    // El que ja hi ha a la memòria cau del navegador no es torna a baixar
+    const old = async (k) => { try { const v = await idb.get(k); return v && v.t >= since ? v : null; } catch (e) { return null; } };
+    const pn = await old(`pn2:${id}`), pl = season < CURRENT ? await old(`pl2:${id}`) : null;
+    const byName = new Map();
+    const take = (d, tid, t) => ({ n: d.teams[tid][0], c: d.teams[tid][1] || '', uu: d.teams[tid][2] || undefined,
+      p: d.p.filter((x) => String(x[2]) === String(tid)).map((x) => [x[0], x[1], x[3] || 0, x[4] || 0, x[5] || 0]), g: d.games && d.games[tid], t });
+    for (const v of [pl, pn]) if (v) for (const tid of Object.keys(v.d.teams || {})) byName.set(norm(v.d.teams[tid][0] || ''), [v.d, tid, v.t]);
+    for (const [n, [d, tid]] of byName) if (![...cand.values()].some((c) => norm(c.name) === n)) addName(d.teams[tid][0], isSeasonTotal(tid) ? tid : null);
+
+    const e = [], missing = [];
+    const put = (k, T) => { S.equips[k] = T; register(k, T); e.push(k); };
+    let players = 0, tried = 0;
+    for (const c of cand.values()) {
+      if (LIB.stop) return false;
+      const have = c.uuid && S.equips[c.uuid];
+      if (have && have.t >= since) { e.push(c.uuid); players += have.p.length; asOf = Math.min(asOf, have.t); continue; }
+      const b = byName.get(norm(c.name));
+      if (b && (!c.uuid || !isSeasonTotal(b[1]) || b[1] === c.uuid)) {
+        const T = take(...b); if (!T.uu && c.uuid) T.uu = c.uuid;
+        if (T.p.length) { put(isSeasonTotal(b[1]) ? b[1] : `${id}|${b[1]}`, T); players += T.p.length; asOf = Math.min(asOf, T.t); continue; }
+      }
+      if (c.uuid && (open || (sample && tried < 2))) {
+        tried++;
+        const info = {};
+        const ts = await apiGet(`${MSSTATS}/teams/${c.uuid}/stats`, info);
+        if (ts) {
+          const r = parseRoster(ts, c.uuid, c.name);
+          put(c.uuid, { n: r.team[0], c: r.team[1], uu: c.uuid, p: r.p.map((x) => [x[0], x[1], x[3], x[4], x[5]]), g: r.games, t: t0 });
+          players += r.p.length;
+          if (r.p.length) { LIB.good = c.uuid; doubt = false; if (sample) { S.prova[cat] = 2; return libGroup(season, id, since); } }
+          continue;
+        }
+        if (info.code !== 404) doubt = true;
+      }
+      // Actualitzant: si ara no respon però ja se'n tenien dades, es conserven
+      if (have) { e.push(c.uuid); players += have.p.length; continue; }
+      missing.push(c);
+    }
+    if (doubt && !(await assertNotBlocked())) return false;
+    if (sample) S.prova[cat] = 1;
+
+    // Equips sense fitxa: les seves jugadores es busquen al rànquing del grup
+    let part;
+    if (open && missing.length && uuid) {
+      const r = await rankingRows(uuid, new Set(missing.map((c) => norm(c.name))), missing.some((c) => known.has(norm(c.name))) || !known.size ? 5 : 2);
+      for (const x of r.rows) {
+        const tn = x.team.name, k = `${id}|x${id}_${norm(tn).replace(/[^a-z0-9]+/g, '_')}`;
+        if (!e.includes(k)) put(k, { n: tn, c: '', p: [], t: t0 });
+        S.equips[k].p.push([x.name || '', x.uuid, x.gamesPlayed || 0, (x.values && x.values.pts) || 0, Math.round(x.minutes || 0)]);
+        players++;
+      }
+      if (r.rows.length && r.total !== Infinity && r.seen < r.total) part = [r.seen, r.total];
+    }
+    const haveN = new Set(e.map((k) => norm(S.equips[k].n)));
+    return done({ st: players ? 'ok' : 'no', e, n: missing.map((c) => c.name).filter((n) => !haveN.has(norm(n))), part });
+  }
+
+  // Baixa el que falta, temporada a temporada. Es pot parar i continuar en qualsevol moment.
+  async function libWork(update) {
+    let rests = 0;
+    const guard = async (fn) => {   // true/false: resultat; null: error passatger
+      try { const r = await fn(); rests = 0; return r; }
+      catch (e) {
+        if (e instanceof CaptchaError || e instanceof TokenError) throw e;
+        if (++rests > 6) throw new BlockedError('blocked');
+        if (rests > 1 || e instanceof BlockedError) {
+          const until = Date.now() + Math.min(10, rests * 2) * 60000;
+          while (!LIB.stop && Date.now() < until) { LIB.now = `La Fede va lenta. Continuo d'aquí ${Math.ceil((until - Date.now()) / 60000)} min`; paintLib(); await sleep(5000); }
+        }
+        return null;
+      }
+    };
+    const sweep = async (season, ids, since) => {
+      const S = libS(season), t0 = Date.now();
+      let n = 0, left = [];
+      for (const id of ids()) {
+        while (running && !LIB.stop) await sleep(1000);
+        if (LIB.stop) return;
+        const total = ids().length, sec = (Date.now() - t0) / 1000;
+        LIB.now = S.grups[id].k[0][3] + (n >= 15 ? ` · queden ~${fmtDur(sec / n * total)}` : '');
+        LIB.cur = season; paintLib();
+        if (!(await guard(() => libGroup(season, id, since)))) left.push(id);
+        n++;
+        if (Date.now() - LIB.lastFlush > 5 * 60000) await flush();
+      }
+      return left;
+    };
+    const order = [...SEASONS.filter((s) => s !== CURRENT), CURRENT];
+    if (LIB.first) order.sort((a, b) => (b === LIB.first) - (a === LIB.first));
+    for (const season of order) {
+      const S = libS(season);
+      LIB.cur = season;
+      if (season === CURRENT && isComplete(S) && (update || needsUpdate(S)) && !S.updIni) S.updIni = Date.now();
+      const upd = season === CURRENT && S.updIni;
+      if (isComplete(S) && !upd) continue;
+      const since = upd ? S.updIni : season === CURRENT ? Date.now() - WEEK : minT(season);
+      const start = Date.now();
+      const listSince = upd ? S.updIni : season === CURRENT ? Date.now() - WEEK : minT(season);
+      for (let i = 0; i < 4 && !LIB.stop && !(listed(S) && S.llista.t >= listSince); i++) await guard(() => libList(season, listSince, 'Fent'));
+      if (LIB.stop) return;
+      if (!listed(S)) continue;
+      const todo = () => Object.keys(S.grups).filter((id) => !isDone(season, S.grups[id]) || (upd && S.grups[id].t < S.updIni));
+      for (let i = 0; i < 3 && todo().length && !LIB.stop; i++) await sweep(season, todo, since);
+      if (LIB.stop) return;
+      if (!todo().length) {
+        if (upd) { S.upd = S.updIni; delete S.updIni; }
+        else if (season === CURRENT) S.upd = start;
+        else if (!(S.verif >= minT(season))) {
+          // Comprovació final: es torna a demanar tota la llista a la federació i es compara
+          S.verifIni = S.verifIni || Date.now();
+          for (let i = 0; i < 4 && !LIB.stop && S.llista.t < S.verifIni; i++) await guard(() => libList(season, S.verifIni, 'Comprovant'));
+          if (LIB.stop) return;
+          if (S.llista.t >= S.verifIni) {
+            for (let i = 0; i < 3 && todo().length && !LIB.stop; i++) await sweep(season, todo, since);
+            if (!LIB.stop && !todo().length) { S.verif = S.verifIni; delete S.verifIni; }
+          }
+        }
+        LIB.dirty.add(season);
+      }
+      await flush();
+    }
+  }
+  async function libStart(update) {
+    if (LIB.on) return;
+    const go = async () => {
+      LIB.on = true; LIB.stop = false; LIB.msg = ''; LIB.now = 'Preparant…'; saveMeta(); paintLib();
+      try {
+        await libWork(update);
+        const left = SEASONS.filter((s) => !isComplete(libS(s)));
+        if (!LIB.stop && left.length) LIB.msg = 'Han quedat grups pendents. Prem Continua per reintentar-los.';
+      } catch (e) {
+        if (e instanceof CaptchaError || e instanceof TokenError) {
+          LIB.msg = `La Fede demana verificació. <a href="${esc(e instanceof CaptchaError ? new URL(e.message, BASE).href : location.href)}" target="_blank">Obre-la</a>, passa-la i prem Continua.`;
+        } else if (e instanceof BlockedError) LIB.msg = 'La Fede ha deixat de respondre. Tot està desat: continua més tard.';
+        else { LIB.msg = 'Error: ' + esc(e.message); }
+      }
+      LIB.on = false; LIB.stop = false; LIB.now = ''; LIB.cur = null;
+      paintLib();
+      await flush();
+    };
+    // Una sola pestanya baixa alhora (i el navegador no adorm la pestanya mentre té el pany)
+    if (navigator.locks) {
+      await navigator.locks.request('fcbq-dades', { ifAvailable: true }, async (l) => {
+        if (l) return go();
+        LIB.msg = 'Ja s\'està descarregant en una altra pestanya.'; paintLib();
+      });
+    } else await go();
+  }
+
+  // ---------- Quadre ----------
+  const libBox = makeTool('bq-tool-local', 'Dades locals <span id="bql-sum"></span>', `
+    <div id="bql-rows"></div>
+    <div class="bq-row" style="margin:12px 0 0">
+      <button id="bql-go" type="button" class="btn btn-default btn-sm"></button>
+      <span id="bql-msg"></span>
+      <a href="#" id="bql-dir"></a>
+    </div>`);
+  tools.prepend(libBox);
+  const libCss = document.createElement('style');
+  libCss.textContent = `
+    #bql-sum{float:right;font-weight:400;font-size:12px}
+    #bql-msg{flex:1;font-size:12px;color:#555;min-width:160px}
+    #bql-dir{font-size:12px;color:#888}
+    #bql-rows .r{display:grid;grid-template-columns:64px 1fr 110px;gap:12px;align-items:center;padding:6px 0;cursor:pointer;font-size:13px;color:#1f4c78}
+    #bql-rows .r+.r,#bql-rows .d+.r{border-top:1px solid #dde4ee}
+    #bql-rows .b{height:6px;border-radius:3px;background:#dde4ee;overflow:hidden}
+    #bql-rows .b i{display:block;height:100%;background:#1f4c78;transition:width .6s}
+    #bql-rows .ok .b i{background:#1d7a3a}
+    #bql-rows .ok .c{color:#1d7a3a}
+    #bql-rows .c{text-align:right;font-size:12px;white-space:nowrap}
+    #bql-rows .on b::after{content:' ●';font-size:9px;vertical-align:middle}
+    #bql-rows .d{font-size:12px;color:#555;padding:0 0 10px 76px}
+    #bql-rows .d ul{max-height:220px;overflow:auto;margin:4px 0;padding-left:16px}
+    #bql-rows .d li,#bql-rows .d summary{font-size:12px}`;
+  document.head.appendChild(libCss);
+  const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+  const dm = (t) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1}`; };
+  const oldest = (S) => Object.values(S.grups).reduce((m, g) => (g.st ? Math.min(m, g.t) : m), Infinity);
+  let paintT = 0;
+  function paintLib() {
+    if (paintT) return;
+    paintT = setTimeout(() => { paintT = 0; paintNow(); }, 150);
+  }
+  function detailHTML(S) {
+    if (!S.llista) return '<div class="d">Encara no descarregada.</div>';
+    const gs = Object.entries(S.grups), pend = pendingOf(S).map((id) => S.grups[id]);
+    const ok = gs.filter(([, g]) => g.st === 'ok').length, no = gs.filter(([, g]) => g.st === 'no');
+    const li = (g, x = '') => `<li>${esc(g.k[0][3])} · ${link(g.u, g.l)}${x}</li>`;
+    const block = (id, title, rows) => (rows.length ? `<details class="bq-more" data-b="${S.any}${id}"${LIB.open.has(S.any + id) ? ' open' : ''}><summary>${title}</summary><ul>${LIB.open.has(S.any + id) ? rows.join('') : ''}</ul></details>` : '');
+    const teams = gs.filter(([, g]) => g.st === 'ok' && ((g.n && g.n.length) || g.part));
+    return `<div class="d">${num(ok)} grups amb estadístiques${S.verif && S.any < CURRENT ? ` · comprovat amb la Fede el ${dm(S.verif)}` : ''}
+      ${S.llista.ok ? '' : '<br>La llista de grups encara no és completa.'}
+      ${block('p', `${num(pend.length)} pendents`, pend.map((g) => li(g)))}
+      ${block('n', `${num(no.length)} sense estadístiques a la Fede`, no.map(([, g]) => li(g)))}
+      ${block('t', `${num(teams.length)} amb algun equip sense dades`, teams.map(([, g]) => li(g, `: ${esc([...(g.n || []), ...(g.part ? [`${g.part[0]} de ${g.part[1]} jugadors al rànquing`] : [])].join(', '))}`)))}
+      ${!LIB.on && !isComplete(S) ? `<a href="#" data-first="${S.any}">Comença per aquesta</a>` : ''}</div>`;
+  }
+  function paintNow() {
+    const done = SEASONS.filter((s) => isComplete(libS(s)));
+    $('bql-sum').textContent = LIB.on ? 'Descarregant…' : done.length === SEASONS.length ? '✓' : `${done.length} de ${SEASONS.length} temporades`;
+    if (!libBox.open) return;
+    const scroll = [...document.querySelectorAll('#bql-rows ul')].map((u) => [u.parentNode.dataset.b, u.scrollTop]);
+    $('bql-rows').innerHTML = SEASONS.map((s) => {
+      const S = libS(s), all = Object.keys(S.grups).length, d = all - pendingOf(S).length, full = isComplete(S);
+      const right = !S.llista ? '' : !S.llista.ok ? '…' : full ? (s === CURRENT ? `fins al ${dm(oldest(S))}` : `✓ ${num(all)} grups`) : `${num(d)} de ${num(all)}`;
+      return `<div class="r${full ? ' ok' : ''}${LIB.on && LIB.cur === s ? ' on' : ''}" data-s="${s}"><b>${seasonLabel(s)}</b><span class="b"><i style="width:${all ? 100 * d / all : 0}%"></i></span><span class="c">${right}</span></div>` +
+        (LIB.open.has(s) ? detailHTML(S) : '');
+    }).join('');
+    scroll.forEach(([b, y]) => { const u = document.querySelector(`#bql-rows [data-b="${b}"] ul`); if (u) u.scrollTop = y; });
+    const some = SEASONS.some((s) => libS(s).llista);
+    $('bql-go').textContent = LIB.on ? (LIB.stop ? 'Parant…' : 'Pausa')
+      : picker() && !LIB.parent ? 'Tria la carpeta' : LIB.parent && LIB.perm !== 'granted' ? 'Obre la carpeta'
+        : done.length === SEASONS.length ? 'Actualitza' : some ? 'Continua' : 'Descarrega';
+    $('bql-go').disabled = LIB.stop || !!LIB.busy;
+    $('bql-msg').innerHTML = (LIB.err ? `<span style="color:#b00">${esc(LIB.err)}</span> ` : '') + (LIB.msg || (LIB.now ? esc(LIB.now) : ''));
+    $('bql-dir').textContent = LIB.parent && !LIB.on ? 'Canvia la carpeta' : '';
+    foot.style.display = LIB.dir ? 'none' : '';
+  }
+  libBox.addEventListener('toggle', () => paintLib());
+  $('bql-rows').addEventListener('click', (e) => {
+    const f = e.target.closest('[data-first]');
+    if (f) { e.preventDefault(); LIB.first = +f.dataset.first; $('bql-go').click(); return; }
+    const sm = e.target.closest('summary');
+    if (sm) { e.preventDefault(); const b = sm.parentNode.dataset.b; LIB.open.has(b) ? LIB.open.delete(b) : LIB.open.add(b); return paintNow(); }
+    const r = e.target.closest('.r');
+    if (r) { const s = +r.dataset.s; LIB.open.has(s) ? LIB.open.delete(s) : LIB.open.add(s); paintNow(); }
+  });
+  const folderClick = async (fn) => {
+    LIB.busy = true; LIB.msg = ''; paintNow();
+    try { await fn(); return true; }
+    catch (e) { if (e.name !== 'AbortError') LIB.msg = 'No s\'ha pogut obrir la carpeta: ' + esc(e.message); return false; }
+    finally { LIB.busy = false; LIB.now = ''; paintLib(); }
+  };
+  $('bql-dir').addEventListener('click', (e) => { e.preventDefault(); if (!LIB.on && !LIB.busy) folderClick(chooseFolder); });
+  $('bql-go').addEventListener('click', async () => {
+    if (LIB.busy) return;
+    if (LIB.on) { LIB.stop = true; return paintNow(); }
+    if (picker() && !LIB.parent) return folderClick(chooseFolder);
+    if (LIB.parent && LIB.perm !== 'granted') {
+      const ok = await folderClick(async () => {
+        if (await LIB.parent.requestPermission({ mode: 'readwrite' }) !== 'granted') throw Object.assign(new Error(), { name: 'AbortError' });
+        await connect();
+      });
+      if (!ok || !LIB.resume) return;
+    }
+    LIB.resume = false;
+    await LIB.ready;
+    libStart(SEASONS.every((s) => isComplete(libS(s))));
+  });
+
+  // Arrencada: còpia del navegador, diari de l'última baixada i, si Chrome en recorda el permís, la carpeta
+  LIB.ready = (async () => {
+    try {
+      for (const [k, S] of await idb.range('lib:2')) { const s = +k.slice(4); LIB.s.set(s, S); for (const [key, T] of Object.entries(S.equips)) register(key, T); }
+      for (const [k, j] of await idb.range('lj:')) {
+        const season = +k.split(':')[1], S = libS(season);
+        mergeSeason(S, { grups: { [k.split(':')[2]]: j.g }, equips: j.eq, prova: j.prova });
+        LIB.dirty.add(season);
+      }
+      const meta = (await idb.get('lib:meta')) || {};
+      LIB.seen = meta.seen || {}; LIB.good = meta.good || null; LIB.resume = !!meta.on;
+      LIB.parent = (await idb.get('lib:dir')) || null;
+    } catch (e) { /* sense IndexedDB: es cerca a la federació, com sempre */ }
+    paintLib();
+  })();
+  LIB.ready.then(async () => {
+    if (!LIB.parent) { if (LIB.dirty.size) await flush(); return; }
+    try {
+      LIB.perm = await LIB.parent.queryPermission({ mode: 'readwrite' });
+      if (LIB.perm === 'granted') { await connect(); if (LIB.resume) { LIB.resume = false; libStart(false); } }
+      else if (LIB.dirty.size) await flush();
+    } catch (e) { LIB.perm = 'prompt'; }
+    paintLib();
+  });
+  setInterval(() => { if (!LIB.on && (LIB.dirty.size || LIB.dirtyF)) flush(); }, 60000);
 
   // Recorre tots els grups que compleixen els filtres, de la temporada més recent a la més antiga.
   // onGroup(g, dades) es crida per cada grup; say(stats, prefix) per informar del progrés
@@ -1228,6 +1847,8 @@
 
     // Llista de grups d'una temporada (desplegables de la web; queden a la memòria cau)
     const prepare = async (season) => {
+      const loc = libGroups(season, f);
+      if (loc) return loc.filter((g) => !seenGroups.has(g.id) && seenGroups.add(g.id));
       const lab = seasonLabel(season);
       const combos = [];
       for (const sex of f.sexes) for (const terr of f.terrs) combos.push({ sex, terr });
@@ -1263,7 +1884,8 @@
     };
 
     try {
-      let next = null;
+      await LIB.ready;
+      let next = null, breath = Date.now();
       for (let si = 0; si < f.seasons.length; si++) {
         if (stopFlag) break;
         const season = f.seasons[si];
@@ -1279,7 +1901,21 @@
         st.phase = `${seasonLabel(season)}: `;
         tick(true);
 
-        const left = groups.slice();
+        // Primer, el que ja és a les dades locals (sense cap petició); després, la resta
+        const left = [];
+        for (const g of groups) {
+          if (stopFlag) break;
+          const d = libData(season, g.id);
+          if (!d) { left.push(g); continue; }
+          onGroup(g, d);
+          st.done++; st.sdone++; st.local = (st.local || 0) + 1;
+          if (season === CURRENT) {
+            st.upTo = Math.min(st.upTo || Infinity, d.t);
+            // Temporada actual: el que té més d'una setmana s'actualitza després, en segon pla
+            if (!LIB.on && Date.now() - d.t > WEEK) refreshLater('~' + g.id, async () => { await libGroup(season, g.id, Date.now() - WEEK); });
+          }
+          if (Date.now() - breath > 60) { tick(); await new Promise((r) => setTimeout(r)); breath = Date.now(); }
+        }
         const pick = () => {
           if (!rank || left.length < 2) return left.shift();
           let bi = 0, bv = Infinity;
@@ -1325,7 +1961,7 @@
     (st.captcha ? `<span style="color:#b00">La federació demana verificació: <a href="${esc(st.captcha)}" target="_blank">obre aquesta pàgina</a>, fes el captcha i torna a cercar (el que ja s'ha revisat no es torna a baixar).</span><br>` : '') +
     (stopFlag ? `Aturat. Revisats ${st.done}/${st.total}` : `Fet. ${st.total} grups revisats`) + ` · ${found}` +
     (st.errors ? ` · ${st.errors} errors (torna a cercar per reintentar-los)` : '') +
-    ` · ${st.secs} s` + (cacheHits ? ` · ${cacheHits} consultes de la memòria cau` : '') + '.' +
+    ` · ${st.secs} s` + (st.upTo ? ` · temporada actual fins al ${dm(st.upTo)}` : '') + '.' +
     (st.gone ? `<br><span style="color:#a60">${st.gone} grups de temporades passades no s'han pogut llegir: la federació ha retirat ` +
       `les estadístiques antigues i no eren a la memòria cau d'aquest ordinador.</span>` : '');
 
@@ -1351,8 +1987,7 @@
   //  EINA 2: CERCA GLOBAL DE JUGADOR/A
   // =====================================================================
   makeTool('bq-tool-jugador', 'Cerca global de jugador/a', `
-    <div class="bq-help">Només el nom és obligatori; com més filtres, més ràpid. Hi ha estadística des de ${seasonLabel(FIRST_STATS_SEASON)}.
-      La primera cerca àmplia és lenta; després queda en memòria i és gairebé instantània.</div>
+    <div class="bq-help">Només el nom és obligatori. Hi ha estadística des de ${seasonLabel(FIRST_STATS_SEASON)}.</div>
     <div class="bq-row">
       <input id="bqp-name" type="text" placeholder="Nom i/o cognoms (ex: nom cognom)" class="form-control input-sm" style="flex:2">
       <input id="bqp-club" type="text" placeholder="Club o equip (opcional)" class="form-control input-sm">
@@ -1406,6 +2041,7 @@
       excludedPeople.clear();
       const hits = new Map();
       const found = () => `${hits.size} coincidències`;
+      let painted = 0, paintLater = 0;
 
       const render = () => {
         // Llista de persones diferents (per uuid), amb el seu equip més recent per distingir-les
@@ -1441,7 +2077,7 @@
 
       const st = await scanGroups(f, (g, d) => {
         for (const [name, uuid, teamId, pj, pts, min] of d.p) {
-          if (!matches(' ' + norm(name) + ' ', nameTokens)) continue;
+          if (!matches(normC(name), nameTokens)) continue;
           const [teamName, club] = d.teams[teamId] || ['', ''];
           if (clubTokens.length && !matches(' ' + norm(teamName + ' ' + club) + ' ', clubTokens)) continue;
           const key = `${g.season}|${uuid}|${teamId}`;
@@ -1452,7 +2088,8 @@
             if (!isSeasonTotal(teamId)) { h.pj += pj || 0; h.pts += pts || 0; h.min += min || 0; }
           }
           else hits.set(key, { season: g.season, gid: g.id, name, uuid, teamId, teamName, where: [where], pj: pj || 0, pts: pts || 0, min: min || 0, cats: new Set([g.cat]) });
-          render();
+          if (Date.now() - painted > 300) { painted = Date.now(); render(); }
+          else if (!paintLater) paintLater = setTimeout(() => { paintLater = 0; painted = Date.now(); render(); }, 300);
         }
       }, (s, extra) => status(progressText(s, extra, found())), (g) => {
         // Quan ja s'ha trobat la persona, primer es miren les categories de l'edat que li tocaria
@@ -1468,6 +2105,7 @@
         return best === Infinity ? 3 : best;
       });
 
+      clearTimeout(paintLater);
       render();
       status(doneText(st, hits.size ? found() : 'cap coincidència'));
       // Enllaços a les pàgines noves també per a les files de la memòria cau antiga
@@ -1933,7 +2571,7 @@
     for (const [name, uuid, teamId, pj, pts] of d.p) {
       const [teamName, club0] = d.teams[teamId] || ['', ''];
       const club = club0 || TEAM_CLUB.get(norm(teamName)) || '';
-      if (!matches(' ' + norm(teamName + ' ' + club) + ' ', clubTokens)) continue;
+      if (!matches(normC(teamName + ' ' + club), clubTokens)) continue;
       // El mateix club pot sortir escrit diferent segons la temporada ("UNIÓ"/"UNIO")
       const clubKey = norm(club || teamName);
       const c = D.clubs.get(clubKey) || { label: club || teamName, n: 0 };
@@ -2101,7 +2739,7 @@
     return out;
   }
   const loadTeamGames = (season, teamUuid) =>
-    cached(`tg:${teamUuid}`, season, async () => {
+    ((libTeam(teamUuid) || {}).T || {}).g || cached(`tg:${teamUuid}`, season, async () => {
       const ts = await apiGet(`${MSSTATS}/teams/${teamUuid}/stats`);
       return ((ts && ts.games) || []).filter((g) => g.teamPoints != null && g.opponentPoints != null)
         .map((g) => [g.date || '', (g.opponent && g.opponent.name) || '', g.teamPoints, g.opponentPoints]);
@@ -2264,7 +2902,7 @@
       r.onerror = () => rej(r.error);
       r.onsuccess = () => {
         const c = r.result.transaction('kv').objectStore('kv').openCursor();
-        c.onsuccess = (e) => { const cur = e.target.result; if (!cur) return res(); out[cur.key] = cur.value; cur.continue(); };
+        c.onsuccess = (e) => { const cur = e.target.result; if (!cur) return res(); if (!/^l(ib|j):/.test(cur.key)) out[cur.key] = cur.value; cur.continue(); };
         c.onerror = () => rej(c.error);
       };
     });

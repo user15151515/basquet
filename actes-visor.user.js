@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.3.0
+// @version      2.3.1
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -600,15 +600,23 @@
   // Pausa que també va a l'hora amb la pestanya en segon pla (Chrome hi frena setTimeout fins a 1 cop per minut)
   const sleep = (() => {
     const wait = new Map();
-    let w = null, n = 0;
+    let w = null, n = 0, alive = false;
+    const ch = new MessageChannel(), turns = [];
+    ch.port1.onmessage = () => { const f = turns.shift(); if (f) f(); };
     try {
       w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' })));
-      w.onmessage = (e) => { const f = wait.get(e.data); wait.delete(e.data); if (f) f(); };
+      w.onmessage = (e) => { alive = true; const f = wait.get(e.data); wait.delete(e.data); if (f) f(); };
       w.onerror = () => { w = null; };
     } catch (e) { w = null; }
     return (ms) => new Promise((r) => {
       setTimeout(r, ms);
       if (w) { wait.set(++n, r); w.postMessage([n, ms]); }
+      // Sense Worker i amb la pestanya amagada: es compta el temps a mà (només pauses curtes)
+      if (!alive && document.hidden && ms <= 2000) {
+        const end = Date.now() + ms;
+        const turn = () => { if (Date.now() >= end) r(); else { turns.push(turn); ch.port2.postMessage(0); } };
+        turn();
+      }
     });
   })();
   const norm = (s) => s
@@ -1001,13 +1009,18 @@
   class GoneError extends Error {}
   const ESB = 'https://esb.optimalwayconsulting.com/fcbq/1/RkkW1DfCZdra6ASNgqJkXUhw4l6oVJOh';
   // Estat de la xarxa, per ensenyar en directe què està fent la cerca
-  const NET = { req: 0, fail: 0 };
+  const NET = { req: 0, fail: 0, last: 0, why: '' };
   // fetch amb temps màxim: si el servidor no respon, la cerca no es queda penjada
   async function fetchT(url, opts = {}, ms = 20000) {
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), ms);
-    try { return await fetch(url, { ...opts, signal: ac.signal }); }
-    finally { clearTimeout(t); }
+    try {
+      const r = await fetch(url, { ...opts, signal: ac.signal });
+      // El cos també ha d'arribar dins del termini: si no, una resposta a mitges ho deixava tot penjat
+      const body = [204, 205, 304].includes(r.status) ? null : await r.arrayBuffer();
+      NET.last = Date.now();
+      return new Response(body, { status: r.status, headers: r.headers });
+    } finally { clearTimeout(t); }
   }
   // Sense accés (jwt) no té sentit continuar: s'atura la cerca i es diu per què
   class TokenError extends Error {}
@@ -1037,6 +1050,7 @@
   const GAP_MS = 250;
   async function apiGet(url, info) {   // info.code: resposta del servidor (per saber per què no hi ha dades)
     for (let i = 0; i < 6; i++) {
+      if (info && LIB.stop) throw new Error('stop');
       if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
       while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
         await sleep(Math.min(1000, Math.max(30, pauseUntil - Date.now(), GAP_MS - (Date.now() - lastStart))));
@@ -1055,7 +1069,8 @@
         if (r.status === 429) netFail = true;
         else if (r.ok) { const j = await r.json(); strikes = Math.max(0, strikes - 1); return j; }
         else netFail = true;
-      } catch (e) { if (e instanceof GoneError) throw e; netFail = true; }
+        if (netFail) NET.why = r.status;
+      } catch (e) { NET.why = 'sense resposta'; if (e instanceof GoneError) throw e; netFail = true; }
       finally { inflight--; }
       if (netFail) {
         NET.fail++;
@@ -1508,6 +1523,14 @@
     throw new BlockedError('blocked');
   }
 
+  // Ha fallat un grup: és cosa d'aquell grup o la federació no respon a res?
+  async function fedAlive() {
+    try {
+      if (!(await esbGet(`FCBQWeb/resultats/${LIB.goodG || 20000}`))) return false;
+      return LIB.good ? !!(await apiGet(`${MSSTATS}/teams/${LIB.good}/stats`)) : true;
+    } catch (e) { if (e instanceof TokenError) throw e; return false; }
+  }
+
   // Baixa un grup. since: les dades d'equip anteriors a aquesta data es tornen a demanar.
   // Retorna false si encara no es pot saber si el grup és buit (es repassa al final).
   async function libGroup(season, id, since) {
@@ -1515,7 +1538,7 @@
     let asOf = t0;   // data de la dada més antiga que s'ha aprofitat
     const md = await esbGet(`FCBQWeb/resultats/${id}`);
     const done = (o) => {
-      Object.assign(g, { part: undefined }, o, { t: asOf });
+      Object.assign(g, { part: undefined, err: undefined }, o, { t: asOf });
       const eq = {}; for (const k of g.e || []) if (S.equips[k]) eq[k] = S.equips[k];
       LIB.dirty.add(season);
       return idb.set(`lj:${season}:${id}`, { g, eq, prova: S.prova }).catch(() => {}).then(() => true);   // diari: si es tanca de cop, no es perd
@@ -1547,8 +1570,12 @@
     const known = new Set();   // equips que surten a les estadístiques del grup
     if ((open || sample) && uuid) {
       const info = {};
-      const gs = await apiGet(`${MSSTATS}/groups/${uuid}/stats`, info);
-      if (!gs && info.code !== 404) doubt = true;
+      let gs = null;
+      try { gs = await apiGet(`${MSSTATS}/groups/${uuid}/stats`, info); if (!gs && info.code !== 404) doubt = true; }
+      catch (e) {
+        // Grup sense cap equip (finals que no es van arribar a omplir): la consulta falla sempre i no hi ha res a baixar
+        if (e instanceof TokenError || LIB.stop || cand.size || !(await fedAlive())) throw e;
+      }
       ((gs && gs.teams) || []).forEach((t) => { if (!t) return; addName(t.name || t.uuid, t.uuid && t.uuid !== 'null' ? t.uuid : null); known.add(norm(t.name || '')); });
     }
 
@@ -1564,8 +1591,10 @@
     const e = [], missing = [];
     const put = (k, T) => { S.equips[k] = T; register(k, T); e.push(k); };
     let players = 0, tried = 0;
+    let nth = 0;
     for (const c of cand.values()) {
       if (LIB.stop) return false;
+      LIB.sub = cand.size > 1 ? ` · equip ${++nth} de ${cand.size}` : ''; paintLib();
       const have = c.uuid && S.equips[c.uuid];
       if (have && have.t >= since) { e.push(c.uuid); players += have.p.length; asOf = Math.min(asOf, have.t); continue; }
       const b = byName.get(norm(c.name));
@@ -1581,7 +1610,7 @@
           const r = parseRoster(ts, c.uuid, c.name);
           put(c.uuid, { n: r.team[0], c: r.team[1], uu: c.uuid, p: r.p.map((x) => [x[0], x[1], x[3], x[4], x[5]]), g: r.games, t: t0 });
           players += r.p.length;
-          if (r.p.length) { LIB.good = c.uuid; doubt = false; if (sample) { S.prova[cat] = 2; return libGroup(season, id, since); } }
+          if (r.p.length) { LIB.good = c.uuid; LIB.goodG = id; doubt = false; if (sample) { S.prova[cat] = 2; return libGroup(season, id, since); } }
           continue;
         }
         if (info.code !== 404) doubt = true;
@@ -1616,28 +1645,35 @@
       try { const r = await fn(); rests = 0; return r; }
       catch (e) {
         if (e instanceof CaptchaError || e instanceof TokenError) throw e;
+        if (LIB.stop) return null;
+        if (!(e instanceof BlockedError) && await fedAlive()) { rests = 0; return null; }   // només falla això: es continua amb la resta
         if (++rests > 6) throw new BlockedError('blocked');
         if (rests > 1 || e instanceof BlockedError) {
-          const until = Date.now() + Math.min(10, rests * 2) * 60000;
+          const until = Date.now() + rests * 60000;
           while (!LIB.stop && Date.now() < until) { LIB.now = `La Fede va lenta. Continuo d'aquí ${Math.ceil((until - Date.now()) / 60000)} min`; paintLib(); await sleep(5000); }
         }
         return null;
       }
     };
+    const failed = new Map();   // grups que ja han fallat en aquesta tanda: es deixen per a la propera
     const sweep = async (season, ids, since) => {
       const S = libS(season), t0 = Date.now();
-      let n = 0, left = [];
-      for (const id of ids()) {
-        while (running && !LIB.stop) await sleep(1000);
+      let n = 0;
+      for (const id of ids().sort((a, b) => (S.grups[a].err ? 1 : 0) - (S.grups[b].err ? 1 : 0))) {
+        while (running && !LIB.stop) { LIB.now = 'En espera mentre cerques'; LIB.sub = ''; paintLib(); await sleep(1000); }
         if (LIB.stop) return;
         const total = ids().length, sec = (Date.now() - t0) / 1000;
         LIB.now = S.grups[id].k[0][3] + (n >= 15 ? ` · queden ~${fmtDur(sec / n * total)}` : '');
-        LIB.cur = season; paintLib();
-        if (!(await guard(() => libGroup(season, id, since)))) left.push(id);
+        LIB.cur = season; LIB.sub = ''; paintLib();
+        NET.why = '';
+        if (!(await guard(() => libGroup(season, id, since))) && !LIB.stop) {
+          failed.set(id, (failed.get(id) || 0) + 1);
+          S.grups[id].err = String(NET.why || 'sense resposta'); LIB.dirty.add(season);
+        }
         n++;
-        if (Date.now() - LIB.lastFlush > 5 * 60000) await flush();
+        // Si la carpeta tarda (OneDrive), la baixada no s'espera
+        if (Date.now() - LIB.lastFlush > 5 * 60000) await Promise.race([flush(), sleep(30000)]);
       }
-      return left;
     };
     const order = [...SEASONS.filter((s) => s !== CURRENT), CURRENT];
     if (LIB.first) order.sort((a, b) => (b === LIB.first) - (a === LIB.first));
@@ -1650,13 +1686,14 @@
       const since = upd ? S.updIni : season === CURRENT ? Date.now() - WEEK : minT(season);
       const start = Date.now();
       const listSince = upd ? S.updIni : season === CURRENT ? Date.now() - WEEK : minT(season);
-      for (let i = 0; i < 4 && !LIB.stop && !(listed(S) && S.llista.t >= listSince); i++) await guard(() => libList(season, listSince, 'Fent'));
+      for (let i = 0; i < 3 && !LIB.stop && !(listed(S) && S.llista.t >= listSince); i++) await guard(() => libList(season, listSince, 'Fent'));
       if (LIB.stop) return;
-      if (!listed(S)) continue;
+      if (!Object.keys(S.grups).length) continue;   // amb la llista a mitges també es baixa el que ja se sap
       const todo = () => Object.keys(S.grups).filter((id) => !isDone(season, S.grups[id]) || (upd && S.grups[id].t < S.updIni));
-      for (let i = 0; i < 3 && todo().length && !LIB.stop; i++) await sweep(season, todo, since);
+      const next = () => todo().filter((id) => (failed.get(id) || 0) < 2);
+      for (let i = 0; i < 2 && next().length && !LIB.stop; i++) await sweep(season, next, since);
       if (LIB.stop) return;
-      if (!todo().length) {
+      if (listed(S) && !todo().length) {
         if (upd) { S.upd = S.updIni; delete S.updIni; }
         else if (season === CURRENT) S.upd = start;
         else if (!(S.verif >= minT(season))) {
@@ -1665,7 +1702,7 @@
           for (let i = 0; i < 4 && !LIB.stop && S.llista.t < S.verifIni; i++) await guard(() => libList(season, S.verifIni, 'Comprovant'));
           if (LIB.stop) return;
           if (S.llista.t >= S.verifIni) {
-            for (let i = 0; i < 3 && todo().length && !LIB.stop; i++) await sweep(season, todo, since);
+            for (let i = 0; i < 2 && next().length && !LIB.stop; i++) await sweep(season, next, since);
             if (!LIB.stop && !todo().length) { S.verif = S.verifIni; delete S.verifIni; }
           }
         }
@@ -1677,7 +1714,7 @@
   async function libStart(update) {
     if (LIB.on) return;
     const go = async () => {
-      LIB.on = true; LIB.stop = false; LIB.msg = ''; LIB.now = 'Preparant…'; saveMeta(); paintLib();
+      LIB.on = true; LIB.stop = false; LIB.msg = ''; LIB.sub = ''; NET.last = Date.now(); LIB.now = 'Preparant…'; saveMeta(); paintLib();
       try {
         await libWork(update);
         const left = SEASONS.filter((s) => !isComplete(libS(s)));
@@ -1688,7 +1725,7 @@
         } else if (e instanceof BlockedError) LIB.msg = 'La Fede ha deixat de respondre. Tot està desat: continua més tard.';
         else { LIB.msg = 'Error: ' + esc(e.message); }
       }
-      LIB.on = false; LIB.stop = false; LIB.now = ''; LIB.cur = null;
+      LIB.on = false; LIB.stop = false; LIB.now = ''; LIB.sub = ''; LIB.cur = null;
       paintLib();
       await flush();
     };
@@ -1730,6 +1767,8 @@
   const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
   const dm = (t) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1}`; };
   const oldest = (S) => Object.values(S.grups).reduce((m, g) => (g.st ? Math.min(m, g.t) : m), Infinity);
+  setInterval(() => { if (LIB.on) paintLib(); }, 5000);
+  const quiet = () => { const s = Math.round((Date.now() - NET.last) / 1000); return LIB.on && s > 20 ? ` · última resposta fa ${s < 90 ? s + ' s' : Math.round(s / 60) + ' min'}` : ''; };
   let paintT = 0;
   function paintLib() {
     if (paintT) return;
@@ -1744,7 +1783,7 @@
     const teams = gs.filter(([, g]) => g.st === 'ok' && ((g.n && g.n.length) || g.part));
     return `<div class="d">${num(ok)} grups amb estadístiques${S.verif && S.any < CURRENT ? ` · comprovat amb la Fede el ${dm(S.verif)}` : ''}
       ${S.llista.ok ? '' : '<br>La llista de grups encara no és completa.'}
-      ${block('p', `${num(pend.length)} pendents`, pend.map((g) => li(g)))}
+      ${block('p', `${num(pend.length)} pendents`, pend.map((g) => li(g, g.err ? ` · la Fede falla (${esc(g.err)})` : '')))}
       ${block('n', `${num(no.length)} sense estadístiques a la Fede`, no.map(([, g]) => li(g)))}
       ${block('t', `${num(teams.length)} amb algun equip sense dades`, teams.map(([, g]) => li(g, `: ${esc([...(g.n || []), ...(g.part ? [`${g.part[0]} de ${g.part[1]} jugadors al rànquing`] : [])].join(', '))}`)))}
       ${!LIB.on && !isComplete(S) ? `<a href="#" data-first="${S.any}">Comença per aquesta</a>` : ''}</div>`;
@@ -1762,11 +1801,11 @@
     }).join('');
     scroll.forEach(([b, y]) => { const u = document.querySelector(`#bql-rows [data-b="${b}"] ul`); if (u) u.scrollTop = y; });
     const some = SEASONS.some((s) => libS(s).llista);
-    $('bql-go').textContent = LIB.on ? (LIB.stop ? 'Parant…' : 'Pausa')
+    $('bql-go').textContent = LIB.boot ? 'Obrint…' : LIB.on ? (LIB.stop ? 'Parant…' : 'Pausa')
       : picker() && !LIB.parent ? 'Tria la carpeta' : LIB.parent && LIB.perm !== 'granted' ? 'Obre la carpeta'
         : done.length === SEASONS.length ? 'Actualitza' : some ? 'Continua' : 'Descarrega';
-    $('bql-go').disabled = LIB.stop || !!LIB.busy;
-    $('bql-msg').innerHTML = (LIB.err ? `<span style="color:#b00">${esc(LIB.err)}</span> ` : '') + (LIB.msg || (LIB.now ? esc(LIB.now) : ''));
+    $('bql-go').disabled = LIB.stop || !!LIB.busy || !!LIB.boot;
+    $('bql-msg').innerHTML = (LIB.err ? `<span style="color:#b00">${esc(LIB.err)}</span> ` : '') + (LIB.msg || (LIB.now ? esc(LIB.now + (LIB.sub || '') + quiet()) : ''));
     $('bql-dir').textContent = LIB.parent && !LIB.on ? 'Canvia la carpeta' : '';
     foot.style.display = LIB.dir ? 'none' : '';
   }
@@ -1787,7 +1826,7 @@
   };
   $('bql-dir').addEventListener('click', (e) => { e.preventDefault(); if (!LIB.on && !LIB.busy) folderClick(chooseFolder); });
   $('bql-go').addEventListener('click', async () => {
-    if (LIB.busy) return;
+    if (LIB.busy || LIB.boot) return;
     if (LIB.on) { LIB.stop = true; return paintNow(); }
     if (picker() && !LIB.parent) return folderClick(chooseFolder);
     if (LIB.parent && LIB.perm !== 'granted') {
@@ -1795,7 +1834,7 @@
         if (await LIB.parent.requestPermission({ mode: 'readwrite' }) !== 'granted') throw Object.assign(new Error(), { name: 'AbortError' });
         await connect();
       });
-      if (!ok || !LIB.resume) return;
+      if (!ok || SEASONS.every((s) => isComplete(libS(s)))) return;   // oberta la carpeta, continua sola
     }
     LIB.resume = false;
     await LIB.ready;
@@ -1803,6 +1842,7 @@
   });
 
   // Arrencada: còpia del navegador, diari de l'última baixada i, si Chrome en recorda el permís, la carpeta
+  LIB.boot = true;
   LIB.ready = (async () => {
     try {
       for (const [k, S] of await idb.range('lib:2')) { const s = +k.slice(4); LIB.s.set(s, S); for (const [key, T] of Object.entries(S.equips)) register(key, T); }
@@ -1818,12 +1858,13 @@
     paintLib();
   })();
   LIB.ready.then(async () => {
-    if (!LIB.parent) { if (LIB.dirty.size) await flush(); return; }
+    if (!LIB.parent) { LIB.boot = false; paintLib(); if (LIB.dirty.size) await flush(); return; }
     try {
       LIB.perm = await LIB.parent.queryPermission({ mode: 'readwrite' });
-      if (LIB.perm === 'granted') { await connect(); if (LIB.resume) { LIB.resume = false; libStart(false); } }
-      else if (LIB.dirty.size) await flush();
+      if (LIB.perm === 'granted') { await Promise.race([connect(), sleep(60000)]); LIB.boot = false; if (LIB.resume) { LIB.resume = false; libStart(false); } }
+      else { LIB.boot = false; paintLib(); if (LIB.dirty.size) await flush(); }
     } catch (e) { LIB.perm = 'prompt'; }
+    LIB.boot = false;
     paintLib();
   });
   setInterval(() => { if (!LIB.on && (LIB.dirty.size || LIB.dirtyF)) flush(); }, 60000);

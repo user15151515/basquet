@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.4.0
+// @version      2.5.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -669,7 +669,8 @@
     <div class="bq-help">Tria Temporada i Sexe al formulari de dalt. Territorial i Categoria són opcionals (si no els tries, es revisen tots).</div>
     <div class="bq-row">
       <input id="bqf-q" type="text" placeholder="Nom de l'equip o club (ex: claret)" class="form-control input-sm">
-      <button id="bqf-go" type="button" class="btn btn-default btn-sm">Cerca grup</button>
+      <button id="bqf-go" type="button" class="btn btn-default btn-sm" title="Només el que tens descarregat. No fa cap petició a la Fede.">Cerca en local</button>
+      <button id="bqf-all" type="button" class="btn btn-default btn-sm" title="El que tens descarregat i, el que falta, a la Fede (més lent)">Cerca global</button>
       <button id="bqf-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
     </div>
     <div id="bqf-status" class="bq-status"></div>
@@ -686,6 +687,7 @@
 
   qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
   $('bqf-go').addEventListener('click', run);
+  $('bqf-all').addEventListener('click', () => run(true));
   $('bqf-stop').addEventListener('click', () => { stopFlag = true; });
 
   function addRow(g, hits) {
@@ -757,7 +759,8 @@
   }
 
   // ---------- Cerca ----------
-  async function run() {
+  async function run(remote) {
+    const global = remote === true;
     if (running) return;
     const temporada = $('temporada')?.value;
     const genere = $('genere')?.value;
@@ -781,6 +784,7 @@
       await LIB.ready;
       const S = LIB.s.get(+temporada);
       const local = !!(S && S.llista && S.llista.ok);
+      if (!local && !global) return setStatus('Encara no tens aquesta temporada en local.');
 
       // 1) Categories
       let cats = [];
@@ -815,6 +819,9 @@
       });
       if (stopFlag) { setStatus('Aturat.'); return; }
 
+      const pend = global ? 0 : groups.filter((g) => !g.names).length;   // en local no es demana res
+      if (pend) groups.splice(0, groups.length, ...groups.filter((g) => g.names));
+
       // 3) Revisar grups
       let done = 0, found = 0, errors = 0, captchaUrl = null;
       const progress = () => setStatus(`Revisats ${done}/${groups.length} grups · trobats ${found}` + (errors ? ` · errors ${errors}` : ''));
@@ -837,12 +844,12 @@
 
       if (captchaUrl) {
         setStatus(`La federació demana verificació. <a href="${esc(captchaUrl)}" target="_blank">Obre aquest grup</a>, ` +
-          `fes el captcha i torna a prémer "Cerca grup" (els ${cache.size} grups ja revisats no es tornen a baixar). ` +
+          `fes el captcha i torna a prémer "Cerca global" (els ${cache.size} grups ja revisats no es tornen a baixar). ` +
           `Trobats fins ara: ${found}.`);
       } else if (stopFlag) {
         setStatus(`Aturat. Revisats ${done}/${groups.length} · trobats ${found}.`);
       } else {
-        setStatus(`Fet. ${groups.length} grups revisats · ${found ? `trobat en ${found}` : 'cap coincidència'}` + (errors ? ` · ${errors} errors` : '') + '.');
+        setStatus(`Fet. ${groups.length} grups revisats · ${found ? `trobat en ${found}` : 'cap coincidència'}` + (errors ? ` · ${errors} errors` : '') + '.' + (pend ? `<br>Encara no ho tens en local: ${num(pend)} ${pend > 1 ? 'grups' : 'grup'}.` : ''));
       }
     } catch (e) {
       if (e instanceof CaptchaError) setStatus(`La federació demana verificació. <a href="${esc(e.message)}" target="_blank">Obre la pàgina</a>, fes el captcha i torna a cercar.`);
@@ -1922,13 +1929,13 @@
   // onGroup(g, dades) es crida per cada grup; say(stats, prefix) per informar del progrés
   // (cada segon, encara que no hagi acabat cap grup: així sempre es veu que la cerca avança).
   // rank(g) opcional: com més baix, abans es revisa el grup (es torna a calcular a cada grup)
-  // Amb dades locals, només es cerca en local i es diu què hi falta; f.remote: també a la federació.
+  // Sense f.remote només es mira la còpia local (cap petició) i es diu què hi falta; amb f.remote, el que falta es demana a la federació.
   async function scanGroups(f, onGroup, say, rank) {
     await LIB.ready;
     await Promise.race([pollFolder(), sleep(3000)]);
     const inLocal = (s) => (libGroups(s, f) || []).some((g) => libData(s, g.id));
     const has = new Map(f.seasons.map((s) => [s, inLocal(s)]));
-    const localOnly = !f.remote && f.seasons.some((s) => has.get(s));
+    const localOnly = !f.remote;
     const missing = localOnly ? f.seasons.filter((s) => !has.get(s)).map((s) => [s, 0]) : [];
     f = { ...f, seasons: localOnly ? f.seasons.filter((s) => has.get(s)) : [...f.seasons].sort((a, b) => has.get(b) - has.get(a)) };
     const st = { done: 0, total: 0, errors: 0, t0: Date.now(), si: 0, ns: f.seasons.length, sdone: 0, stotal: 0,
@@ -2009,7 +2016,7 @@
           if (season === CURRENT) {
             st.upTo = Math.min(st.upTo || Infinity, d.t);
             // Temporada actual: el que té més d'una setmana s'actualitza després, en segon pla
-            if (!LIB.on && Date.now() - d.t > WEEK) refreshLater('~' + g.id, async () => { await libGroup(season, g.id, Date.now() - WEEK); });
+            if (!localOnly && !LIB.on && Date.now() - d.t > WEEK) refreshLater('~' + g.id, async () => { await libGroup(season, g.id, Date.now() - WEEK); });
           }
           if (Date.now() - breath > 60) { tick(); await new Promise((r) => setTimeout(r)); breath = Date.now(); }
         }
@@ -2060,7 +2067,7 @@
     (stopFlag ? `Aturat. Revisats ${st.done}/${st.total}` : `Fet. ${st.total} grups revisats`) + ` · ${found}` +
     (st.errors ? ` · ${st.errors} errors (torna a cercar per reintentar-los)` : '') +
     ` · ${st.secs} s` + (st.upTo ? ` · temporada actual fins al ${dm(st.upTo)}` : '') + '.' +
-    (st.missing.length && !stopFlag ? `<br>Encara no ho tens en local: ${st.missing.sort((a, b) => b[0] - a[0]).map(([s, n]) => seasonLabel(s) + (n ? ` (${num(n)} ${n > 1 ? 'grups' : 'grup'})` : '')).join(', ')}. <a href="#" data-remote="1">Cerca-ho a la Fede</a>` : '') +
+    (st.missing.length && !stopFlag ? `<br>Encara no ho tens en local: ${st.missing.sort((a, b) => b[0] - a[0]).map(([s, n]) => seasonLabel(s) + (n ? ` (${num(n)} ${n > 1 ? 'grups' : 'grup'})` : '')).join(', ')}.` : '') +
     (st.gone ? `<br><span style="color:#a60">${st.gone} grups de temporades passades no s'han pogut llegir: la federació ha retirat ` +
       `les estadístiques antigues i no eren a la memòria cau d'aquest ordinador.</span>` : '');
 
@@ -2085,7 +2092,7 @@
   // =====================================================================
   //  EINA 2: CERCA GLOBAL DE JUGADOR/A
   // =====================================================================
-  makeTool('bq-tool-jugador', 'Cerca global de jugador/a', `
+  makeTool('bq-tool-jugador', 'Cerca de jugador/a', `
     <div class="bq-help">Només el nom és obligatori. Hi ha estadística des de ${seasonLabel(FIRST_STATS_SEASON)}.</div>
     <div class="bq-row">
       <input id="bqp-name" type="text" placeholder="Nom i/o cognoms (ex: nom cognom)" class="form-control input-sm" style="flex:2">
@@ -2095,7 +2102,8 @@
       ${filtersHTML('bqp')}
       <label style="font-size:12px;color:#555;margin:0">Mín. partits</label>
       <input id="bqp-min" type="number" min="0" value="0" class="form-control input-sm" style="flex:0 0 64px;min-width:64px">
-      <button id="bqp-go" type="button" class="btn btn-default btn-sm">Cerca jugador/a</button>
+      <button id="bqp-go" type="button" class="btn btn-default btn-sm" title="Només el que tens descarregat. No fa cap petició a la Fede.">Cerca en local</button>
+      <button id="bqp-all" type="button" class="btn btn-default btn-sm" title="El que tens descarregat i, el que falta, a la Fede (més lent)">Cerca global</button>
       <button id="bqp-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
     </div>
     <div id="bqp-status" class="bq-status"></div>
@@ -2105,10 +2113,9 @@
     </table>`);
 
   $('bqp-go').addEventListener('click', runPlayer);
+  $('bqp-all').addEventListener('click', () => runPlayer(true));
   $('bqp-stop').addEventListener('click', () => { stopFlag = true; });
   ['bqp-name', 'bqp-club'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') runPlayer(); }));
-
-  $('bqp-status').addEventListener('click', (e) => { if (e.target.closest('[data-remote]')) { e.preventDefault(); runPlayer(true); } });
 
   // Persones descartades (clic a la llista de persones trobades)
   const excludedPeople = new Set();
@@ -2584,7 +2591,8 @@
       <input id="bqc-club" type="text" placeholder="Club o equip (ex: claret)" class="form-control input-sm" style="flex:2">
       ${sexSel('bqc')}
       ${ageSel('bqc')}
-      <button id="bqc-go" type="button" class="btn btn-default btn-sm">Cerca</button>
+      <button id="bqc-go" type="button" class="btn btn-default btn-sm" title="Només el que tens descarregat. No fa cap petició a la Fede.">Cerca en local</button>
+      <button id="bqc-all" type="button" class="btn btn-default btn-sm" title="El que tens descarregat i, el que falta, a la Fede (més lent)">Cerca global</button>
       <button id="bqc-stop" type="button" class="btn btn-default btn-sm" style="display:none">Atura</button>
     </div>
     <details class="bq-more"><summary>Més filtres (temporada, territorial)</summary>
@@ -2607,9 +2615,9 @@
   let clubData = null;
 
   $('bqc-go').addEventListener('click', runClub);
+  $('bqc-all').addEventListener('click', () => runClub(true));
   $('bqc-stop').addEventListener('click', () => { stopFlag = true; });
   $('bqc-club').addEventListener('keydown', (e) => { if (e.key === 'Enter') runClub(); });
-  $('bqc-status').addEventListener('click', (e) => { if (e.target.closest('[data-remote]')) { e.preventDefault(); runClub(true); } });
   $('bqc-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;

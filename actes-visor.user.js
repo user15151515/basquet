@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.5.1
+// @version      2.5.2
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -855,7 +855,7 @@
       } else if (stopFlag) {
         setStatus(`Aturat. Revisats ${done}/${groups.length} · trobats ${found}.`);
       } else {
-        setStatus(`Fet. ${groups.length} grups revisats · ${found ? `trobat en ${found}` : 'cap coincidència'}` + (errors ? ` · ${errors} errors` : '') + '.' + (pend ? `<br>Encara no ho tens en local: ${num(pend)} ${pend > 1 ? 'grups' : 'grup'}.` : ''));
+        setStatus(`Fet. ${groups.length} grups revisats · ${found ? `trobat en ${found}` : 'cap coincidència'}` + (errors ? ` · ${errors} errors` : '') + '.' + (global ? '' : localNote([+temporada], pend ? [[+temporada, pend]] : [], +temporada === CURRENT && oldest(S) < Infinity ? oldest(S) : 0)));
       }
     } catch (e) {
       if (e instanceof CaptchaError) setStatus(`La federació demana verificació. <a href="${esc(e.message)}" target="_blank">Obre la pàgina</a>, fes el captcha i torna a cercar.`);
@@ -1935,6 +1935,17 @@
   // onGroup(g, dades) es crida per cada grup; say(stats, prefix) per informar del progrés
   // (cada segon, encara que no hagi acabat cap grup: així sempre es veu que la cerca avança).
   // rank(g) opcional: com més baix, abans es revisa el grup (es torna a calcular a cada grup)
+  // Estat de les dades d'una cerca en local: hi és tot, què falta o si la temporada actual ha quedat enrere.
+  // missing: [[temporada, grups que falten (0 = tota)]]; upTo: data del grup més antic de la temporada actual
+  function localNote(seasons, missing, upTo) {
+    const bad = missing.sort((a, b) => b[0] - a[0]).map(([s, n]) => seasonLabel(s) + (n ? ` (${num(n)} ${n > 1 ? 'grups' : 'grup'})` : ''));
+    const unchecked = seasons.filter((s) => s < CURRENT && !missing.some((m) => m[0] === s) && !isComplete(libS(s))).map(seasonLabel);
+    const old = upTo && Date.now() - upTo > WEEK;
+    const amber = [bad.length && `Falten: ${bad.join(', ')}`, unchecked.length && `Sense la comprovació final: ${unchecked.join(', ')}`,
+      old && `${seasonLabel(CURRENT)} desactualitzada, fins al ${dm(upTo)}`].filter(Boolean);
+    return '<br>' + (amber.length ? `<span style="color:#a60">${amber.join('. ')}.</span>`
+      : `<span style="color:#1d7a3a">✓ Hi ha totes les dades${upTo ? ` · ${seasonLabel(CURRENT)} fins al ${dm(upTo)}` : ''}.</span>`);
+  }
   // Sense f.remote només es mira la còpia local (cap petició) i es diu què hi falta; amb f.remote, el que falta es demana a la federació.
   async function scanGroups(f, onGroup, say, rank) {
     await LIB.ready;
@@ -1943,9 +1954,10 @@
     const has = new Map(f.seasons.map((s) => [s, inLocal(s)]));
     const localOnly = !f.remote;
     const missing = localOnly ? f.seasons.filter((s) => !has.get(s)).map((s) => [s, 0]) : [];
+    const asked = f.seasons;
     f = { ...f, seasons: localOnly ? f.seasons.filter((s) => has.get(s)) : [...f.seasons].sort((a, b) => has.get(b) - has.get(a)) };
     const st = { done: 0, total: 0, errors: 0, t0: Date.now(), si: 0, ns: f.seasons.length, sdone: 0, stotal: 0,
-      req0: NET.req, fail0: NET.fail, phase: '', missing };
+      req0: NET.req, fail0: NET.fail, phase: '', missing, asked, localOnly };
     const seenGroups = new Set();
     let lastSay = 0;
     const tick = (force) => { if (force || Date.now() - lastSay > 250) { lastSay = Date.now(); say(st, st.phase); } };
@@ -2072,8 +2084,8 @@
     (st.captcha ? `<span style="color:#b00">La federació demana verificació: <a href="${esc(st.captcha)}" target="_blank">obre aquesta pàgina</a>, fes el captcha i torna a cercar (el que ja s'ha revisat no es torna a baixar).</span><br>` : '') +
     (stopFlag ? `Aturat. Revisats ${st.done}/${st.total}` : `Fet. ${st.total} grups revisats`) + ` · ${found}` +
     (st.errors ? ` · ${st.errors} errors (torna a cercar per reintentar-los)` : '') +
-    ` · ${st.secs} s` + (st.upTo ? ` · temporada actual fins al ${dm(st.upTo)}` : '') + '.' +
-    (st.missing.length && !stopFlag ? `<br>Encara no ho tens en local: ${st.missing.sort((a, b) => b[0] - a[0]).map(([s, n]) => seasonLabel(s) + (n ? ` (${num(n)} ${n > 1 ? 'grups' : 'grup'})` : '')).join(', ')}.` : '') +
+    ` · ${st.secs} s` + (st.upTo && !st.localOnly ? ` · temporada actual fins al ${dm(st.upTo)}` : '') + '.' +
+    (st.localOnly && !stopFlag ? localNote(st.asked, st.missing, st.upTo) : '') +
     (st.gone ? `<br><span style="color:#a60">${st.gone} grups de temporades passades no s'han pogut llegir: la federació ha retirat ` +
       `les estadístiques antigues i no eren a la memòria cau d'aquest ordinador.</span>` : '');
 

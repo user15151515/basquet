@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.3.1
+// @version      2.3.2
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -1049,10 +1049,12 @@
   let pauseUntil = 0, strikes = 0, inflight = 0, lastStart = 0, MAX_INFLIGHT = 2;
   const GAP_MS = 250;
   async function apiGet(url, info) {   // info.code: resposta del servidor (per saber per què no hi ha dades)
+    let same = 0, n401 = 0;
     for (let i = 0; i < 6; i++) {
       if (info && LIB.stop) throw new Error('stop');
       if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
       while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
+        if (info && LIB.stop) throw new Error('stop');
         await sleep(Math.min(1000, Math.max(30, pauseUntil - Date.now(), GAP_MS - (Date.now() - lastStart))));
       }
       inflight++; lastStart = Date.now();
@@ -1061,6 +1063,8 @@
         NET.req++;
         const r = await fetchT(url, { headers: { Authorization: 'Bearer ' + token } });
         if (info) info.code = r.status;
+        // Amb l'accés acabat de renovar i encara 401: és aquesta consulta, no l'accés
+        if (r.status === 401 && info && ++n401 > 1) { NET.why = 401; return null; }
         if (r.status === 401) { token = null; continue; }
         if (r.status === 410) throw new GoneError('gone');   // servei retirat
         // 404/500: sense estadística. 403: la federació no en deixa veure les dades. No es reintenta:
@@ -1070,7 +1074,8 @@
         else if (r.ok) { const j = await r.json(); strikes = Math.max(0, strikes - 1); return j; }
         else netFail = true;
         if (netFail) NET.why = r.status;
-      } catch (e) { NET.why = 'sense resposta'; if (e instanceof GoneError) throw e; netFail = true; }
+        if (netFail && info && r.status !== 429 && ++same >= 2) throw new Error('API');   // el servidor respon, però falla aquesta consulta
+      } catch (e) { if (same >= 2) throw e; NET.why = 'sense resposta'; if (e instanceof GoneError) throw e; netFail = true; }
       finally { inflight--; }
       if (netFail) {
         NET.fail++;
@@ -1399,7 +1404,7 @@
     return extra;
   }
   LIB.touched = new Set();
-  const saveMeta = () => idb.set('lib:meta', { seen: LIB.seen, good: LIB.good, on: LIB.on }).catch(() => {});
+  const saveMeta = () => idb.set('lib:meta', { seen: LIB.seen, good: LIB.good, on: LIB.on || !!LIB.again, first: LIB.first }).catch(() => {});
   const serial = (fn) => (LIB.q = LIB.q.then(fn, fn));   // una sola lectura/escriptura alhora
 
   // Desa les temporades canviades al navegador i a la carpeta
@@ -1676,7 +1681,9 @@
       }
     };
     const order = [...SEASONS.filter((s) => s !== CURRENT), CURRENT];
-    if (LIB.first) order.sort((a, b) => (b === LIB.first) - (a === LIB.first));
+    // Al final, les temporades on només queden grups que ja han fallat; davant de tot, la que s'ha triat
+    const stuck = (s) => { const S = libS(s), p = pendingOf(S); return listed(S) && p.length && p.every((id) => S.grups[id].err) ? 1 : 0; };
+    order.sort((a, b) => (b === LIB.first) - (a === LIB.first) || stuck(a) - stuck(b));
     for (const season of order) {
       const S = libS(season);
       LIB.cur = season;
@@ -1736,6 +1743,7 @@
         LIB.msg = 'Ja s\'està descarregant en una altra pestanya.'; paintLib();
       });
     } else await go();
+    if (LIB.again) { LIB.again = false; libStart(false); }   // s'ha triat una altra temporada
   }
 
   // ---------- Quadre ----------
@@ -1775,7 +1783,8 @@
     paintT = setTimeout(() => { paintT = 0; paintNow(); }, 150);
   }
   function detailHTML(S) {
-    if (!S.llista) return '<div class="d">Encara no descarregada.</div>';
+    const start = isComplete(S) || (LIB.on && LIB.cur === S.any) ? '' : `<a href="#" data-first="${S.any}">Descarrega aquesta</a>`;
+    if (!S.llista) return `<div class="d">${start}</div>`;
     const gs = Object.entries(S.grups), pend = pendingOf(S).map((id) => S.grups[id]);
     const ok = gs.filter(([, g]) => g.st === 'ok').length, no = gs.filter(([, g]) => g.st === 'no');
     const li = (g, x = '') => `<li>${esc(g.k[0][3])} · ${link(g.u, g.l)}${x}</li>`;
@@ -1786,7 +1795,7 @@
       ${block('p', `${num(pend.length)} pendents`, pend.map((g) => li(g, g.err ? ` · la Fede falla (${esc(g.err)})` : '')))}
       ${block('n', `${num(no.length)} sense estadístiques a la Fede`, no.map(([, g]) => li(g)))}
       ${block('t', `${num(teams.length)} amb algun equip sense dades`, teams.map(([, g]) => li(g, `: ${esc([...(g.n || []), ...(g.part ? [`${g.part[0]} de ${g.part[1]} jugadors al rànquing`] : [])].join(', '))}`)))}
-      ${!LIB.on && !isComplete(S) ? `<a href="#" data-first="${S.any}">Comença per aquesta</a>` : ''}</div>`;
+      ${start}</div>`;
   }
   function paintNow() {
     const done = SEASONS.filter((s) => isComplete(libS(s)));
@@ -1812,7 +1821,7 @@
   libBox.addEventListener('toggle', () => paintLib());
   $('bql-rows').addEventListener('click', (e) => {
     const f = e.target.closest('[data-first]');
-    if (f) { e.preventDefault(); LIB.first = +f.dataset.first; $('bql-go').click(); return; }
+    if (f) { e.preventDefault(); LIB.first = +f.dataset.first; if (LIB.on) LIB.again = true; $('bql-go').click(); return; }
     const sm = e.target.closest('summary');
     if (sm) { e.preventDefault(); const b = sm.parentNode.dataset.b; LIB.open.has(b) ? LIB.open.delete(b) : LIB.open.add(b); return paintNow(); }
     const r = e.target.closest('.r');
@@ -1825,9 +1834,9 @@
     finally { LIB.busy = false; LIB.now = ''; paintLib(); }
   };
   $('bql-dir').addEventListener('click', (e) => { e.preventDefault(); if (!LIB.on && !LIB.busy) folderClick(chooseFolder); });
-  $('bql-go').addEventListener('click', async () => {
+  $('bql-go').addEventListener('click', async (e) => {
     if (LIB.busy || LIB.boot) return;
-    if (LIB.on) { LIB.stop = true; return paintNow(); }
+    if (LIB.on) { if (e.isTrusted) LIB.again = false; LIB.stop = true; return paintNow(); }
     if (picker() && !LIB.parent) return folderClick(chooseFolder);
     if (LIB.parent && LIB.perm !== 'granted') {
       const ok = await folderClick(async () => {
@@ -1852,7 +1861,7 @@
         LIB.dirty.add(season);
       }
       const meta = (await idb.get('lib:meta')) || {};
-      LIB.seen = meta.seen || {}; LIB.good = meta.good || null; LIB.resume = !!meta.on;
+      LIB.seen = meta.seen || {}; LIB.good = meta.good || null; LIB.first = meta.first || null; LIB.resume = !!meta.on;
       LIB.parent = (await idb.get('lib:dir')) || null;
     } catch (e) { /* sense IndexedDB: es cerca a la federació, com sempre */ }
     paintLib();

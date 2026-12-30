@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.5.4
+// @version      2.6.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2198,7 +2198,8 @@
           .map((p) => `<tr>
             <td style="white-space:nowrap">${seasonLabel(p.season)}</td>
             <td>${link(playerUrl(p.season, p.uuid, p.name, p.teamId), p.name)}
-              <a href="#" data-fitxa="${esc(p.uuid)}" style="font-size:11px;margin-left:4px;white-space:nowrap">[fitxa]</a></td>
+              <a href="#" data-fitxa="${esc(p.uuid)}" style="font-size:11px;margin-left:4px;white-space:nowrap">[fitxa]</a>
+              <a href="#" data-amb="${esc(p.uuid)}" style="font-size:11px;margin-left:2px;white-space:nowrap" title="Amb qui ha compartit equip">[ha jugat amb]</a></td>
             <td>${link(teamUrl(p.season, p.teamId, p.teamName), p.teamName, true)}</td>
             <td>${p.where.join('<br>')}</td>
             <td class="num">${p.pj}</td>
@@ -2277,6 +2278,15 @@
     #bq-modal .bq-rec .v{font-size:24px;font-weight:700;color:#1f4c78;line-height:1.1}
     #bq-modal .bq-rec .l{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.3px}
     #bq-modal .bq-rec .d{font-size:12px;color:#555;margin-top:2px}
+    #bq-modal .bq-tabs{display:flex;gap:18px;margin:12px 0;border-bottom:1px solid #ccd}
+    #bq-modal .bq-tabs button{border:0;background:none;padding:6px 0;margin-bottom:-1px;color:#666;border-bottom:2px solid transparent;cursor:pointer}
+    #bq-modal .bq-tabs button.on{color:#1f4c78;font-weight:700;border-color:#1f4c78}
+    #bq-modal #bqx-q{width:100%;max-width:340px;margin-bottom:10px}
+    #bq-modal .bq-mate{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #dde4ee}
+    #bq-modal .bq-mate>*{flex:1;min-width:0}
+    #bq-modal .bq-mate a{color:#1f4c78;font-weight:600;text-decoration:none}
+    #bq-modal .bq-mate a:hover{text-decoration:underline}
+    #bq-modal .bq-mate small{color:#888;margin-left:4px}
     #bq-modal .bq-x{float:right;border:0;background:#1f4c78;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer}
     #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:150px;background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
     #bq-modal .bq-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
@@ -2290,6 +2300,16 @@
   const closeFitxa = () => { modal.style.display = 'none'; document.body.style.overflow = ''; fitxa = null; };
   modal.addEventListener('click', (e) => {
     if (e.target === modal || e.target.closest('.bq-x')) return closeFitxa();
+    const tab = e.target.closest('[data-tab]'), mate = e.target.closest('[data-mate]');
+    if (tab) return showTab(tab.dataset.tab);
+    if (mate) { e.preventDefault(); return openFitxa(mate.dataset.mate, localRows(mate.dataset.mate), 'amb', fitxa); }
+    if (e.target.id === 'bqx-back') {   // torna a la persona d'abans, amb el nom que s'hi buscava
+      e.preventDefault();
+      const { uuid, rows, back, q } = fitxa.back;
+      openFitxa(uuid, rows, 'amb', back);
+      fitxa.q = $('bqx-q').value = q;
+      return;
+    }
     // Amagar / tornar a mostrar una temporada concreta de la fitxa
     const b = e.target.closest('[data-hide]');
     if (b && fitxa) {
@@ -2302,35 +2322,124 @@
     if (e.target.id === 'bqx-shots' && fitxa) { fitxa.shotSel = e.target.value; renderFitxaBody(); }
   });
   modal.addEventListener('input', (e) => {
+    if (e.target.id === 'bqx-q' && fitxa) { fitxa.q = e.target.value; renderMates(); }
     if (e.target.id === 'bqx-min' && fitxa) { fitxa.min = Math.max(1, parseInt(e.target.value, 10) || 1); renderFitxaBody(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fitxa) closeFitxa(); });
 
   // Enllaç [fitxa] de la taula de resultats
   $('bqp-res').addEventListener('click', (e) => {
-    const a = e.target.closest('[data-fitxa]');
+    const a = e.target.closest('[data-fitxa],[data-amb]');
     if (!a || !lastPlayerHits) return;
     e.preventDefault();
-    const uuid = a.dataset.fitxa;
-    openFitxa(uuid, [...lastPlayerHits.values()].filter((h) => h.uuid === uuid));
+    const uuid = a.dataset.fitxa || a.dataset.amb;
+    openFitxa(uuid, [...lastPlayerHits.values()].filter((h) => h.uuid === uuid), a.dataset.amb ? 'amb' : 'stats');
   });
 
-  function openFitxa(uuid, rows) {
+  // ---------- Ha jugat amb ----------
+  // Tot surt de les dades locals: qui ha estat a la mateixa plantilla, la mateixa temporada. Cap petició a la Fede.
+  // Equips d'una persona a totes les temporades locals: [{ S, key, T, p }]
+  function teamsOf(uuid) {
+    const out = [];
+    for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
+      const p = T.p.find((x) => x[1] === uuid);
+      if (p) out.push({ S, key, T, p });
+    }
+    return out;
+  }
+  // Companys/es: [{ uuid, name, n: temporades juntes, last, teams: Map(equip -> Set(temporades)) }]
+  function matesOf(uuid) {
+    const all = new Map();
+    for (const { S, T } of teamsOf(uuid)) for (const [name, u] of T.p) {
+      if (!u || !name || u === uuid) continue;
+      let m = all.get(u);
+      if (!m) all.set(u, m = { uuid: u, name, seasons: new Set(), teams: new Map() });
+      m.seasons.add(S.any);
+      if (!m.teams.has(T.n)) m.teams.set(T.n, new Set());
+      m.teams.get(T.n).add(S.any);
+    }
+    return [...all.values()].map((m) => ({ ...m, n: m.seasons.size, last: Math.max(...m.seasons) }))
+      .sort((a, b) => b.n - a.n || b.last - a.last || a.name.localeCompare(b.name));
+  }
+  // Files de la fitxa d'una persona a partir de les dades locals (mateix format que les de la cerca)
+  function localRows(uuid) {
+    const rows = new Map();
+    for (const { S, key, T, p } of teamsOf(uuid)) {
+      const teamId = key.includes('|') ? key.split('|')[1] : key;
+      if (key.includes('|') && T.uu && S.equips[T.uu]) continue;   // ja hi ha els totals de temporada
+      const inG = Object.entries(S.grups).filter(([, g]) => (g.e || []).includes(key));
+      const cats = inG.map(([, g]) => g.k[0] && g.k[0][3]).filter(Boolean);
+      const k = `${S.any}|${teamId}`, r = rows.get(k);
+      if (r) { r.pj += p[2] || 0; r.pts += p[3] || 0; r.min += p[4] || 0; cats.forEach((c) => r.cats.add(c)); continue; }
+      rows.set(k, { season: S.any, gid: inG.length ? inG[0][0] : null, name: p[0], uuid, teamId, teamName: T.n, where: [],
+        pj: p[2] || 0, pts: p[3] || 0, min: p[4] || 0, cats: new Set(cats) });
+    }
+    return [...rows.values()];
+  }
+  function renderMates() {
+    if (!fitxa || !fitxa.mates) return;
+    const F = fitxa, tokens = norm(F.q).split(' ').filter(Boolean);
+    // Cada paraula ha de ser el començament d'un nom o cognom
+    const list = tokens.length ? F.mates.filter((m) => tokens.every((t) => normC(m.name).includes(' ' + t))) : F.mates;
+    const span = (set) => [...set].sort((a, b) => b - a).map(seasonLabel).join(', ');
+    $('bqx-mlist').innerHTML = !F.mates.length ? '<div class="bq-sub">No surt a cap equip de les dades locals.</div>'
+      : `<div class="bq-sub" style="margin-bottom:6px">${tokens.length ? `${list.length} de ${F.mates.length} persones` : `${F.mates.length} persones`}</div>` +
+      (list.length ? list.map((m) => `<div class="bq-mate"><a href="#" data-mate="${esc(m.uuid)}">${esc(m.name)}</a>
+        <span>${[...m.teams].sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).map(([t, set]) => `${esc(t)} <small>${span(set)}</small>`).join('<br>')}</span></div>`).join('')
+        : `<div>No ha compartit equip amb ningú que es digui «${esc(F.q.trim())}».</div>`);
+  }
+  async function showTab(tab) {
+    const F = fitxa;
+    F.tab = tab;
+    modal.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('bqx-stats').style.display = tab === 'stats' ? '' : 'none';
+    $('bqx-amb').style.display = tab === 'amb' ? '' : 'none';
+    if (tab === 'stats') return loadFitxa(F);
+    $('bqx-q').focus({ preventScroll: true });
+    if (F.mates) return;
+    await LIB.ready;
+    if (fitxa !== F) return;
+    F.mates = matesOf(F.uuid);
+    renderMates();
+    // Què falta a les dades locals
+    const miss = SEASONS.map((s) => [s, LIB.s.get(s)]).filter(([, S]) => !listed(S) || pendingOf(S).length)
+      .map(([s, S]) => [s, listed(S) ? pendingOf(S).length : 0]);
+    const cur = LIB.s.get(CURRENT), upTo = cur && !miss.some((m) => m[0] === CURRENT) ? oldest(cur) : 0;
+    $('bqx-mnote').innerHTML = 'Persones de la mateixa plantilla, la mateixa temporada. Els equips sense estadístiques públiques no hi surten.' +
+      localNote(SEASONS, miss, upTo < Infinity ? upTo : 0);
+  }
+
+  function openFitxa(uuid, rows, tab = 'stats', back = null) {
     if (!rows.length) return;
     const list = rows.map((r) => ({ ...r, ev: null })).sort((a, b) => a.season - b.season || a.teamName.localeCompare(b.teamName));
-    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set() };
+    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set(), q: '', back };
     modal.innerHTML = `<div class="bq-sheet">
       <button type="button" class="bq-x">Tanca ✕</button>
+      ${back ? `<a href="#" id="bqx-back" class="bq-sub">← ${esc(back.name)}</a>` : ''}
       <h2>${esc(fitxa.name)}</h2>
       <div class="bq-sub" id="bqx-sub"></div>
-      <div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
+      <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button></div>
+      <div id="bqx-amb">
+        <input id="bqx-q" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
+        <div id="bqx-mlist"></div>
+        <div id="bqx-mnote" class="bq-sub" style="margin-top:12px"></div>
+      </div>
+      <div id="bqx-stats"><div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
         <input id="bqx-min" type="number" min="1" value="1" style="width:56px;display:inline-block" class="form-control input-sm"> partits
         <span style="color:#999">(per treure rotacions i equips on només ha jugat algun partit)</span></div>
-      <div id="bqx-body"></div>
+      <div id="bqx-body"></div></div>
     </div>`;
     modal.style.display = 'flex';
+    modal.scrollTop = 0;
     document.body.style.overflow = 'hidden';
     renderFitxaBody();
+    showTab(tab);
+  }
+  // Detall partit a partit: només es demana quan s'obre la pestanya d'estadístiques
+  function loadFitxa(F) {
+    if (F.asked) return;
+    F.asked = true;
+    const { uuid, rows: list } = F;
     (async () => {
       await Promise.all(list.map(async (r) => {
         try {
@@ -2347,7 +2456,8 @@
           });
         } catch (e) { r.ev = []; }
       }));
-      if (fitxa && fitxa.uuid === uuid) { fitxa.loading = false; renderFitxaBody(); }
+      F.loading = false;
+      if (fitxa === F) renderFitxaBody();
     })();
   }
 

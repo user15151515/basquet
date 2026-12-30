@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.6.0
+// @version      2.7.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2198,8 +2198,7 @@
           .map((p) => `<tr>
             <td style="white-space:nowrap">${seasonLabel(p.season)}</td>
             <td>${link(playerUrl(p.season, p.uuid, p.name, p.teamId), p.name)}
-              <a href="#" data-fitxa="${esc(p.uuid)}" style="font-size:11px;margin-left:4px;white-space:nowrap">[fitxa]</a>
-              <a href="#" data-amb="${esc(p.uuid)}" style="font-size:11px;margin-left:2px;white-space:nowrap" title="Amb qui ha compartit equip">[ha jugat amb]</a></td>
+              <a href="#" data-fitxa="${esc(p.uuid)}" style="font-size:11px;margin-left:4px;white-space:nowrap">[fitxa]</a></td>
             <td>${link(teamUrl(p.season, p.teamId, p.teamName), p.teamName, true)}</td>
             <td>${p.where.join('<br>')}</td>
             <td class="num">${p.pj}</td>
@@ -2281,13 +2280,18 @@
     #bq-modal .bq-tabs{display:flex;gap:18px;margin:12px 0;border-bottom:1px solid #ccd}
     #bq-modal .bq-tabs button{border:0;background:none;padding:6px 0;margin-bottom:-1px;color:#666;border-bottom:2px solid transparent;cursor:pointer}
     #bq-modal .bq-tabs button.on{color:#1f4c78;font-weight:700;border-color:#1f4c78}
-    #bq-modal #bqx-q{width:100%;max-width:340px;margin-bottom:10px}
+    #bq-modal #bqx-q,#bq-modal #bqx-vq{width:100%;max-width:340px;margin-bottom:10px}
     #bq-modal .bq-mate{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #dde4ee}
     #bq-modal .bq-mate>*{flex:1;min-width:0}
     #bq-modal .bq-mate a{color:#1f4c78;font-weight:600;text-decoration:none}
     #bq-modal .bq-mate a:hover{text-decoration:underline}
+    #bq-modal .bq-mate>b{flex:0 0 84px;text-align:right;white-space:nowrap}
+    #bq-modal .bq-mh,#bq-modal .bq-mh b{color:#666;font-size:12px;font-weight:400;white-space:normal;align-items:flex-end}
+    #bq-modal small{color:#888}
     #bq-modal .bq-mate small{color:#888;margin-left:4px}
-    #bq-modal .bq-x{float:right;border:0;background:#1f4c78;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer}
+    #bq-modal .bq-top{float:right;text-align:right;margin-left:12px}
+    #bq-modal #bqx-load{font-size:12px;color:#666;margin-top:5px}
+    #bq-modal .bq-x{border:0;background:#1f4c78;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer}
     #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:150px;background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
     #bq-modal .bq-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
     #bq-modal .bq-bar i{display:block;width:70%;max-width:46px;background:#1f4c78;border-radius:3px 3px 0 0}
@@ -2303,12 +2307,14 @@
     const tab = e.target.closest('[data-tab]'), mate = e.target.closest('[data-mate]');
     if (tab) return showTab(tab.dataset.tab);
     if (mate) { e.preventDefault(); return openFitxa(mate.dataset.mate, localRows(mate.dataset.mate), 'amb', fitxa); }
+    if (e.target.id === 'bqx-retry') { e.preventDefault(); fitxa.asked = false; return loadFitxa(fitxa); }
+    const vs = e.target.closest('[data-vs]');
+    if (vs) { e.preventDefault(); fitxa.vs = vs.dataset.vs || null; return renderVs(); }
+    if (e.target.id === 'bqx-exact') { e.preventDefault(); return countExact(fitxa); }
     if (e.target.id === 'bqx-back') {   // torna a la persona d'abans, amb el nom que s'hi buscava
       e.preventDefault();
-      const { uuid, rows, back, q } = fitxa.back;
-      openFitxa(uuid, rows, 'amb', back);
-      fitxa.q = $('bqx-q').value = q;
-      return;
+      const { uuid, rows, tab, back, q, vq, vs } = fitxa.back;
+      return openFitxa(uuid, rows, tab, back, { q, vq, vs });
     }
     // Amagar / tornar a mostrar una temporada concreta de la fitxa
     const b = e.target.closest('[data-hide]');
@@ -2323,50 +2329,145 @@
   });
   modal.addEventListener('input', (e) => {
     if (e.target.id === 'bqx-q' && fitxa) { fitxa.q = e.target.value; renderMates(); }
+    if (e.target.id === 'bqx-vq' && fitxa) { fitxa.vq = e.target.value; renderVs(); }
     if (e.target.id === 'bqx-min' && fitxa) { fitxa.min = Math.max(1, parseInt(e.target.value, 10) || 1); renderFitxaBody(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fitxa) closeFitxa(); });
 
   // Enllaç [fitxa] de la taula de resultats
   $('bqp-res').addEventListener('click', (e) => {
-    const a = e.target.closest('[data-fitxa],[data-amb]');
+    const a = e.target.closest('[data-fitxa]');
     if (!a || !lastPlayerHits) return;
     e.preventDefault();
-    const uuid = a.dataset.fitxa || a.dataset.amb;
-    openFitxa(uuid, [...lastPlayerHits.values()].filter((h) => h.uuid === uuid), a.dataset.amb ? 'amb' : 'stats');
+    const uuid = a.dataset.fitxa;
+    openFitxa(uuid, [...lastPlayerHits.values()].filter((h) => h.uuid === uuid));
   });
 
-  // ---------- Ha jugat amb ----------
-  // Tot surt de les dades locals: qui ha estat a la mateixa plantilla, la mateixa temporada. Cap petició a la Fede.
+  // ---------- Ha jugat amb / Enfrontaments ----------
+  // Les llistes surten de les dades locals, sense cap petició a la Fede.
   // Equips d'una persona a totes les temporades locals: [{ S, key, T, p }]
   function teamsOf(uuid) {
     const out = [];
     for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
+      if (key.includes('|') && T.uu && S.equips[T.uu]) continue;   // ja hi ha els totals de temporada
       const p = T.p.find((x) => x[1] === uuid);
       if (p) out.push({ S, key, T, p });
     }
     return out;
   }
-  // Companys/es: [{ uuid, name, n: temporades juntes, last, teams: Map(equip -> Set(temporades)) }]
+  const addTeam = (m, T, any) => { if (!m.teams.has(T.n)) m.teams.set(T.n, new Set()); m.teams.get(T.n).add(any); };
+  // Partits d'una persona amb un equip, si ja són a la memòria cau (null si no se saben)
+  const ptKey = (uuid, key) => (key.includes('|') ? null : `pt2:${uuid}|${key}`);
+  async function peekGames(uuid, key) {
+    const k = ptKey(uuid, key);
+    if (!k) return null;
+    if (!mem.has(k)) { const v = await idb.get(k).catch(() => null); if (v) { mem.set(k, v.d); memT.set(k, v.t); } }
+    const d = mem.get(k);
+    return d && d.ev && d.ev.length ? d.ev : null;
+  }
+  const gameId = (e) => `${String(e[0]).slice(0, 10)}|${e[1]}|${e[12]}|${e[13]}`;
+  // Companys/es: [{ uuid, name, teams: Map(equip -> Set(temporades)), parts: [{ key, any, a, b, N }] }]
+  // De cada equip se sap quants partits va jugar cada persona (a, b) i quants en va fer l'equip (N), però no quins:
+  // junts en van jugar entre a+b-N i el menor dels dos. Si no coincideixen, es dona el més probable (a·b/N).
   function matesOf(uuid) {
     const all = new Map();
-    for (const { S, T } of teamsOf(uuid)) for (const [name, u] of T.p) {
+    for (const { S, key, T, p: me } of teamsOf(uuid)) {
+      const N = Math.max((T.g || []).length, ...T.p.map((x) => x[2] || 0), 1);
+      for (const p of T.p) {
+        const [name, u] = p;
+        if (!u || !name || u === uuid) continue;
+        let m = all.get(u);
+        if (!m) all.set(u, m = { uuid: u, name, teams: new Map(), parts: [] });
+        addTeam(m, T, S.any);
+        m.parts.push({ key, any: S.any, a: me[2] || 0, b: p[2] || 0, N });
+      }
+    }
+    return [...all.values()];
+  }
+  // Partits junts de cada persona: exactes on ja se saben els partits de totes dues, i si no l'estimació
+  async function countMates(F) {
+    const mine = new Map(), need = new Map();
+    const own = async (key) => { if (!mine.has(key)) { const ev = await peekGames(F.uuid, key); mine.set(key, ev && new Set(ev.map(gameId))); } return mine.get(key); };
+    for (const m of F.mates) for (const x of m.parts) await own(x.key);
+    await Promise.all(F.mates.map(async (m) => {
+      m.n = 0; m.exact = true;
+      for (const x of m.parts) {
+        const lo = Math.max(0, x.a + x.b - x.N), hi = Math.min(x.a, x.b);
+        if (lo === hi) { m.n += lo; continue; }
+        const A = mine.get(x.key), B = await peekGames(m.uuid, x.key);
+        if (A && B) { m.n += B.filter((e) => A.has(gameId(e))).length; continue; }
+        m.n += x.a * x.b / x.N; m.exact = false;
+        if (!A && ptKey(F.uuid, x.key)) need.set(ptKey(F.uuid, x.key), [x.any, F.uuid, x.key]);
+        if (!B && ptKey(m.uuid, x.key)) need.set(ptKey(m.uuid, x.key), [x.any, m.uuid, x.key]);
+      }
+      m.n = Math.round(m.n);
+    }));
+    F.need = [...need.entries()].filter(([k]) => !mem.has(k)).map(([, v]) => v);   // si ja s'ha demanat i no n'hi ha, no s'hi torna
+    F.mates.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }
+  // Quant hi ha carregat de la fitxa oberta (sota «Tanca»). Cada peça: 'wait', 'ok', 'none' (la Fede no la dona) o 'err'
+  function setLoad(F, key, state) {
+    if (state) F.load.set(key, state); else F.load.delete(key);
+    if (fitxa !== F || !$('bqx-load')) return;
+    const all = [...F.load.values()], n = (s) => all.filter((x) => x === s).length;
+    const p = all.length ? Math.floor(100 * n('ok') / all.length) : 100;
+    $('bqx-load').innerHTML = p === 100 ? '<span style="color:#1d7a3a">✓ Tot carregat</span>'
+      : `${p}% carregat` + (n('wait') ? '' : n('err') ? ` · <span style="color:#b00">ha fallat una part</span>${F.asked && !F.loading && F.rows.some((r) => r.err) ? ' · <a href="#" id="bqx-retry">Reintenta</a>' : ''}`
+        : ' · la resta no la dona la Fede');
+  }
+  const loadState = (d, pj) => (d && d.ev.length || !pj ? 'ok' : 'none');
+  const netWhy = (e) => (e instanceof TokenError ? esc(e.message) : 'la Fede no respon. Torna-ho a provar més tard.');
+  // Demana a la Fede els partits que falten per comptar-los exactes (una consulta per persona i equip; queden desats)
+  async function countExact(F) {
+    if (F.counting) { F.counting = false; return; }
+    F.counting = true; F.cmsg = '';
+    const list = F.need.slice(), id = ([, u, key]) => u + '|' + key;
+    let i = 0;
+    list.forEach((x) => setLoad(F, id(x), 'wait'));
+    try {
+      for (const [any, u, key] of list) {
+        if (!F.counting || fitxa !== F) break;
+        if (F.tab === 'amb') $('bqx-count').innerHTML = `Comptant… ${i} de ${list.length} · <a href="#" id="bqx-exact">Atura</a>`;
+        setLoad(F, u + '|' + key, loadState(await loadPlayerTeam(any, u, key), 1));
+        i++;
+      }
+    } catch (e) { F.cmsg = 'Aturat: ' + netWhy(e); setLoad(F, id(list[i]), 'err'); }
+    // El que no s'ha arribat a demanar no compta (tret dels partits de la mateixa persona)
+    for (const x of list) if (F.load.get(id(x)) === 'wait' && x[1] !== F.uuid) setLoad(F, id(x), null);
+    F.counting = false;
+    await countMates(F);
+    if (fitxa === F) renderMates();
+  }
+  // Persones que han estat a un equip rival: { uuid, name, teams, games: [{ any, date, A:[clau,equip], B:[clau,equip], us, them }] }
+  function rivalsOf(uuid) {
+    const want = new Map(), seasons = new Set(), all = new Map();
+    for (const { S, key, T } of teamsOf(uuid)) for (const g of T.g || []) {
+      const k = `${S.any}|${String(g[0]).slice(0, 10)}|${g[3]}|${g[2]}`;
+      if (!want.has(k)) want.set(k, []);
+      want.get(k).push({ S, key, T, g, best: 0 });
+      seasons.add(S);
+    }
+    // El rival és l'equip amb el mateix partit vist de l'altra banda (alguns han canviat de nom: n'hi ha prou que quadri un dels dos)
+    for (const S of seasons) for (const [key, T] of Object.entries(S.equips)) for (const g of T.g || []) {
+      for (const w of want.get(`${S.any}|${String(g[0]).slice(0, 10)}|${g[2]}|${g[3]}`) || []) {
+        const v = (w.g[1] === T.n) + (g[1] === w.T.n);
+        if (w.key !== key && v > w.best) { w.best = v; w.rival = [key, T]; }
+      }
+    }
+    for (const w of [].concat(...want.values())) if (w.rival) for (const [name, u] of w.rival[1].p) {
       if (!u || !name || u === uuid) continue;
       let m = all.get(u);
-      if (!m) all.set(u, m = { uuid: u, name, seasons: new Set(), teams: new Map() });
-      m.seasons.add(S.any);
-      if (!m.teams.has(T.n)) m.teams.set(T.n, new Set());
-      m.teams.get(T.n).add(S.any);
+      if (!m) all.set(u, m = { uuid: u, name, teams: new Map(), games: [] });
+      addTeam(m, w.rival[1], w.S.any);
+      m.games.push({ any: w.S.any, date: String(w.g[0]).slice(0, 10), A: [w.key, w.T], B: w.rival, us: w.g[2], them: w.g[3] });
     }
-    return [...all.values()].map((m) => ({ ...m, n: m.seasons.size, last: Math.max(...m.seasons) }))
-      .sort((a, b) => b.n - a.n || b.last - a.last || a.name.localeCompare(b.name));
+    return [...all.values()].sort((a, b) => b.games.length - a.games.length || a.name.localeCompare(b.name));
   }
   // Files de la fitxa d'una persona a partir de les dades locals (mateix format que les de la cerca)
   function localRows(uuid) {
     const rows = new Map();
     for (const { S, key, T, p } of teamsOf(uuid)) {
       const teamId = key.includes('|') ? key.split('|')[1] : key;
-      if (key.includes('|') && T.uu && S.equips[T.uu]) continue;   // ja hi ha els totals de temporada
       const inG = Object.entries(S.grups).filter(([, g]) => (g.e || []).includes(key));
       const cats = inG.map(([, g]) => g.k[0] && g.k[0][3]).filter(Boolean);
       const k = `${S.any}|${teamId}`, r = rows.get(k);
@@ -2376,53 +2477,124 @@
     }
     return [...rows.values()];
   }
-  function renderMates() {
-    if (!fitxa || !fitxa.mates) return;
-    const F = fitxa, tokens = norm(F.q).split(' ').filter(Boolean);
-    // Cada paraula ha de ser el començament d'un nom o cognom
-    const list = tokens.length ? F.mates.filter((m) => tokens.every((t) => normC(m.name).includes(' ' + t))) : F.mates;
+  // Llista de persones amb els seus equips i un número; cada paraula cercada ha de ser el començament d'un nom o cognom
+  const MAX_LIST = 100;
+  function peopleList(all, q, col, attr, count, none) {
+    const tokens = norm(q).split(' ').filter(Boolean);
+    const list = tokens.length ? all.filter((m) => tokens.every((t) => normC(m.name).includes(' ' + t))) : all;
     const span = (set) => [...set].sort((a, b) => b - a).map(seasonLabel).join(', ');
-    $('bqx-mlist').innerHTML = !F.mates.length ? '<div class="bq-sub">No surt a cap equip de les dades locals.</div>'
-      : `<div class="bq-sub" style="margin-bottom:6px">${tokens.length ? `${list.length} de ${F.mates.length} persones` : `${F.mates.length} persones`}</div>` +
-      (list.length ? list.map((m) => `<div class="bq-mate"><a href="#" data-mate="${esc(m.uuid)}">${esc(m.name)}</a>
-        <span>${[...m.teams].sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).map(([t, set]) => `${esc(t)} <small>${span(set)}</small>`).join('<br>')}</span></div>`).join('')
-        : `<div>No ha compartit equip amb ningú que es digui «${esc(F.q.trim())}».</div>`);
+    if (!list.length) return `<div>${none} «${esc(q.trim())}».</div>`;
+    return `<div class="bq-sub">${tokens.length ? `${num(list.length)} de ${num(all.length)} persones` : `${num(all.length)} persones`}</div>
+      <div class="bq-mate bq-mh"><span>Nom</span><span>Equips</span><b>${col}</b></div>` +
+      list.slice(0, MAX_LIST).map((m) => `<div class="bq-mate"><a href="#" ${attr}="${esc(m.uuid)}">${esc(m.name)}</a>
+        <span>${[...m.teams].sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).map(([t, set]) => `${esc(t)} <small>${span(set)}</small>`).join('<br>')}</span>
+        <b>${count(m)}</b></div>`).join('') +
+      (list.length > MAX_LIST ? `<div class="bq-sub" style="margin-top:8px">Se'n veuen ${MAX_LIST}. Escriu un nom per trobar la resta.</div>` : '');
+  }
+  const NOBODY = '<div class="bq-sub">No surt a cap equip de les dades locals.</div>';
+  function renderMates() {
+    const F = fitxa;
+    if (!F || !F.mates) return;
+    $('bqx-mlist').innerHTML = !F.mates.length ? NOBODY
+      : peopleList(F.mates, F.q, 'Partits junts', 'data-mate', (m) => (m.exact ? '' : '≈ ') + m.n, 'No ha compartit equip amb ningú que es digui');
+    if (F.counting) return;
+    $('bqx-count').innerHTML = (F.cmsg ? `<span style="color:#b00">${F.cmsg}</span><br>` : '') + (F.mates.some((m) => !m.exact)
+      ? '≈ és una estimació, segons quants partits va jugar cadascú amb l\'equip.' +
+        (F.need.length ? ` <a href="#" id="bqx-exact">Compta'ls exactes</a> (${num(F.need.length)} ${F.need.length > 1 ? 'consultes' : 'consulta'} a la Fede, només un cop)` : '') : '');
+  }
+  // Enfrontaments: la llista de rivals o, si se n'ha triat un, els partits cara a cara
+  function renderVs() {
+    const F = fitxa;
+    if (!F || !F.rivals) return;
+    const m = F.vs && F.rivals.find((x) => x.uuid === F.vs);
+    $('bqx-vq').style.display = m ? 'none' : '';
+    if (!m) {
+      $('bqx-vlist').innerHTML = !F.rivals.length ? '<div class="bq-sub">No hi ha cap partit seu a les dades locals.</div>'
+        : peopleList(F.rivals, F.vq, 'Partits entre els equips', 'data-vs', (x) => x.games.length, 'No s\'ha enfrontat a ningú que es digui');
+      return;
+    }
+    if (!m.ev && !m.loading) loadVs(F, m);
+    // null: no se sap; undefined: no va jugar
+    const find = (u, key, g, us, them) => {
+      const ev = m.ev && m.ev.get(u + key);
+      return !ev ? null : ev.find((e) => String(e[0]).slice(0, 10) === g.date && (e[12] == null || (e[12] === us && e[13] === them)));
+    };
+    const rows = [...m.games].sort((a, b) => (a.date < b.date ? 1 : -1))
+      .map((g) => ({ g, a: find(F.uuid, g.A[0], g, g.us, g.them), b: find(m.uuid, g.B[0], g, g.them, g.us) }));
+    const both = rows.filter((x) => x.a && x.b), sum = (k) => both.reduce((n, x) => n + x[k][2], 0);
+    const w = both.filter((x) => x.g.us > x.g.them).length, l = both.filter((x) => x.g.us < x.g.them).length;
+    const cell = (e) => (e ? `<b>${e[2]}</b>` : e === undefined ? '<small>no va jugar</small>' : m.loading ? '…' : '–');
+    const unknown = rows.some((x) => x.a === null || x.b === null);
+    const short = (n) => esc(n.split(' ')[0]);
+    $('bqx-vlist').innerHTML = `<a href="#" data-vs="" class="bq-sub">← Tots els rivals</a>
+      <h3 style="margin:8px 0 4px">${esc(F.name)} – <a href="#" data-mate="${esc(m.uuid)}">${esc(m.name)}</a></h3>
+      <div style="margin-bottom:10px">${m.loading ? 'Carregant els punts de cada partit…'
+        : m.err ? `<span style="color:#b00">No s'han pogut carregar els punts: ${m.err}</span>`
+          : both.length ? `S'han enfrontat ${both.length} ${both.length > 1 ? 'vegades' : 'vegada'}. Victòries: <b>${w} – ${l}</b>. Punts: <b>${sum('a')} – ${sum('b')}</b>.`
+            : unknown ? 'La Fede no dona els partits d\'alguna de les dues persones.' : 'Els seus equips s\'han enfrontat, però mai no han jugat totes dues persones el mateix partit.'}</div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Partit</th><th class="num">Punts ${short(F.name)}</th><th class="num">Punts ${short(m.name)}</th></tr></thead>
+      <tbody>${rows.map(({ g, a, b }) => `<tr${a === undefined || b === undefined ? ' style="opacity:.55"' : ''}><td style="white-space:nowrap">${fmtDate(g.date)}</td>
+        <td>${esc(g.A[1].n)} <b style="white-space:nowrap">${g.us} – ${g.them}</b> ${esc(g.B[1].n)}</td><td class="num">${cell(a)}</td><td class="num">${cell(b)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  // Partits de les dues persones amb els equips que s'han enfrontat (una consulta per persona i equip; queden desats)
+  async function loadVs(F, m) {
+    m.loading = true; m.err = '';
+    const ask = new Map(), ev = new Map();
+    for (const g of m.games) { ask.set(F.uuid + g.A[0], [g.any, F.uuid, g.A[0]]); ask.set(m.uuid + g.B[0], [g.any, m.uuid, g.B[0]]); }
+    const pid = ([, u, key]) => u + '|' + key, left = new Set(ask.values());
+    left.forEach((x) => setLoad(F, pid(x), 'wait'));
+    try {
+      for (const [k, x] of ask) { const [any, u, key] = x, d = await loadPlayerTeam(any, u, key); left.delete(x); setLoad(F, pid(x), loadState(d, 1)); ev.set(k, d && d.ev.length ? d.ev : null); }
+    } catch (e) { m.err = netWhy(e); left.forEach((x) => setLoad(F, pid(x), 'err')); }
+    m.ev = ev; m.loading = false;
+    if (fitxa === F && F.vs === m.uuid) renderVs();
+    if (m.err) m.ev = null;   // en tornar-hi a entrar es torna a provar
   }
   async function showTab(tab) {
     const F = fitxa;
     F.tab = tab;
     modal.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    $('bqx-stats').style.display = tab === 'stats' ? '' : 'none';
-    $('bqx-amb').style.display = tab === 'amb' ? '' : 'none';
+    for (const t of ['stats', 'amb', 'vs']) $('bqx-' + t).style.display = tab === t ? '' : 'none';
     if (tab === 'stats') return loadFitxa(F);
-    $('bqx-q').focus({ preventScroll: true });
-    if (F.mates) return;
+    peekFitxa(F);
+    $(tab === 'amb' ? 'bqx-q' : 'bqx-vq').focus({ preventScroll: true });
     await LIB.ready;
     if (fitxa !== F) return;
-    F.mates = matesOf(F.uuid);
-    renderMates();
+    if (tab === 'amb' && !F.mates) {
+      const mates = matesOf(F.uuid);
+      await countMates(Object.assign(F, { mates }));
+      if (fitxa !== F) return;
+      renderMates();
+    }
+    if (tab === 'vs') { if (!F.rivals) F.rivals = rivalsOf(F.uuid); renderVs(); }
     // Què falta a les dades locals
     const miss = SEASONS.map((s) => [s, LIB.s.get(s)]).filter(([, S]) => !listed(S) || pendingOf(S).length)
       .map(([s, S]) => [s, listed(S) ? pendingOf(S).length : 0]);
     const cur = LIB.s.get(CURRENT), upTo = cur && !miss.some((m) => m[0] === CURRENT) ? oldest(cur) : 0;
-    $('bqx-mnote').innerHTML = 'Persones de la mateixa plantilla, la mateixa temporada. Els equips sense estadístiques públiques no hi surten.' +
-      localNote(SEASONS, miss, upTo < Infinity ? upTo : 0);
+    $('bqx-mnote').innerHTML = 'Els equips sense estadístiques públiques no hi surten.' + localNote(SEASONS, miss, upTo < Infinity ? upTo : 0);
+    $('bqx-vnote').innerHTML = $('bqx-mnote').innerHTML;
   }
 
-  function openFitxa(uuid, rows, tab = 'stats', back = null) {
+  function openFitxa(uuid, rows, tab = 'stats', back = null, keep = {}) {
     if (!rows.length) return;
     const list = rows.map((r) => ({ ...r, ev: null })).sort((a, b) => a.season - b.season || a.teamName.localeCompare(b.teamName));
-    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set(), q: '', back };
+    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set(), q: '', vq: '', vs: null, back, ...keep, load: new Map() };
     modal.innerHTML = `<div class="bq-sheet">
-      <button type="button" class="bq-x">Tanca ✕</button>
+      <div class="bq-top"><button type="button" class="bq-x">Tanca ✕</button><div id="bqx-load"></div></div>
       ${back ? `<a href="#" id="bqx-back" class="bq-sub">← ${esc(back.name)}</a>` : ''}
       <h2>${esc(fitxa.name)}</h2>
       <div class="bq-sub" id="bqx-sub"></div>
-      <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button></div>
+      <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button><button type="button" data-tab="vs">Enfrontaments</button></div>
       <div id="bqx-amb">
         <input id="bqx-q" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
+        <div id="bqx-count" class="bq-sub" style="margin-bottom:8px"></div>
         <div id="bqx-mlist"></div>
         <div id="bqx-mnote" class="bq-sub" style="margin-top:12px"></div>
+      </div>
+      <div id="bqx-vs">
+        <input id="bqx-vq" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
+        <div id="bqx-vlist"></div>
+        <div id="bqx-vnote" class="bq-sub" style="margin-top:12px"></div>
       </div>
       <div id="bqx-stats"><div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
         <input id="bqx-min" type="number" min="1" value="1" style="width:56px;display:inline-block" class="form-control input-sm"> partits
@@ -2432,16 +2604,26 @@
     modal.style.display = 'flex';
     modal.scrollTop = 0;
     document.body.style.overflow = 'hidden';
+    $('bqx-q').value = fitxa.q; $('bqx-vq').value = fitxa.vq;
     renderFitxaBody();
+    fitxa.rows.forEach((x) => setLoad(fitxa, uuid + '|' + x.teamId, 'wait'));
     showTab(tab);
   }
   // Detall partit a partit: només es demana quan s'obre la pestanya d'estadístiques
+  // Si ja és tot desat, es carrega sigui quina sigui la pestanya: no fa cap consulta
+  async function peekFitxa(F) {
+    const has = await Promise.all(F.rows.map((r) => peekGames(F.uuid, TEAM_UUID.get(String(r.teamId)) || String(r.teamId))));
+    if (fitxa === F && has.every(Boolean)) loadFitxa(F);
+  }
   function loadFitxa(F) {
     if (F.asked) return;
-    F.asked = true;
+    F.asked = true; F.loading = true;
     const { uuid, rows: list } = F;
     (async () => {
       await Promise.all(list.map(async (r) => {
+        const key = uuid + '|' + r.teamId;
+        r.err = false;
+        setLoad(F, key, 'wait');
         try {
           await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName);
           try { r.nw = await loadPlayerTeam(r.season, uuid, r.teamId); } catch (e) { r.nw = null; }
@@ -2454,9 +2636,11 @@
             if (e[11] != null) r.pmByDate[d] = e[11];
             if (e[12] != null && e[13] != null) r.resByDate[d] = [e[12], e[13]];
           });
-        } catch (e) { r.ev = []; }
+          setLoad(F, key, loadState(r, r.pj));
+        } catch (e) { r.ev = []; r.err = true; setLoad(F, key, 'err'); }
       }));
       F.loading = false;
+      setLoad(F, uuid + '|' + list[0].teamId, F.load.get(uuid + '|' + list[0].teamId));   // repinta, ja acabat
       if (fitxa === F) renderFitxaBody();
     })();
   }
@@ -2934,12 +3118,14 @@
     return loadEvolutiveAny(season, uuid, teamId);
   };
   // API nova, jugadora + equip: partits (amb +/- a la posició 11) i tirs [x, y, encert 1/0, valor 2/3]
+  class NoData extends Error {}
   const loadPlayerTeam = (season, uuid, teamId) => {
     const tu = TEAM_UUID.get(String(teamId));
     if (!tu) return Promise.resolve(null);
-    return cached(`pt2:${uuid}|${tu}`, season, async () => {   // v2: també el resultat del partit
+    const k = `pt2:${uuid}|${tu}`;
+    return cached(k, season, async () => {   // v2: també el resultat del partit
       const j = await apiGet(`${MSSTATS}/players/${uuid}/teams/${tu}/stats`);
-      if (!j) return { ev: [], shots: [] };
+      if (!j) throw new NoData();
       return {
         ev: (j.games || []).filter((g) => g.played !== false).map((g) => {
           const a = g.accumulated || {};
@@ -2952,6 +3138,11 @@
         shots: (j.shots || []).filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y) && !(x.x === 0 && x.y === 0))
           .map((x) => [x.x, x.y, x.made ? 1 : 0, x.type === 'T3' ? 3 : 2]),
       };
+    }).catch((e) => {
+      // Una negativa de la Fede pot ser passatgera: val per avui, però no es desa com si no hi hagués partits
+      if (!(e instanceof NoData)) throw e;
+      mem.set(k, { ev: [], shots: [] }); memT.set(k, Date.now());
+      return mem.get(k);
     });
   };
   const loadEvolutiveAny = (season, uuid, teamId) => (TEAM_UUID.has(String(teamId))

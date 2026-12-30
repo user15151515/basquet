@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.8.0
+// @version      2.9.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2584,7 +2584,49 @@
     #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:150px;background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
     #bq-modal .bq-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
     #bq-modal .bq-bar i{display:block;width:70%;max-width:46px;background:#1f4c78;border-radius:3px 3px 0 0}
-    #bq-modal .bq-bar small{font-size:10px;color:#555;text-align:center;line-height:1.1;margin-top:3px;overflow:hidden;max-width:100%}`;
+    #bq-modal .bq-bar small{font-size:10px;color:#555;text-align:center;line-height:1.1;margin-top:3px;overflow:hidden;max-width:100%}
+    #bq-modal .bq-tabs{overflow-x:auto}
+    #bq-modal .bq-tabs button{white-space:nowrap}
+    #bq-modal .bq-cc{padding:16px 0;border-top:1px solid #dde4ee;max-width:760px}
+    #bq-modal .bq-cc h4{margin:0 0 4px;font-size:16px;font-weight:700;line-height:1.3;color:#1b2f43}
+    #bq-modal .bq-cc p{margin:0;font-size:14px;line-height:1.5;color:#43566a;max-width:66ch}
+    #bq-modal .bq-cgo{display:inline-block;margin-top:8px;font-size:12px}
+    #bq-modal .bq-cs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:10px;font-size:13px;color:#1b2f43}
+    #bq-modal .bq-cs b{font-size:22px;line-height:1.1;font-weight:400;color:#6b7c8d}
+    #bq-modal .bq-cs b.w{font-weight:700;color:#1f4c78}
+    #bq-modal .bq-cs i{color:#93a1af;font-style:normal}
+    #bq-modal .bq-cs small{color:#6b7c8d}
+    #bq-modal .bq-cw{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:460px;font-size:13px}
+    #bq-modal .bq-cw>span{white-space:nowrap}
+    #bq-modal .bq-cw>div{flex:1;display:flex;gap:2px;height:12px;min-width:60px}
+    #bq-modal .bq-cw i{background:#1f4c78;border-radius:3px}
+    #bq-modal .bq-cw i.l{background:#d98a4e}
+    #bq-modal .bq-cr{margin-top:8px;max-width:640px;font-size:13px}
+    #bq-modal .bq-cr summary{cursor:pointer;color:#6b7c8d;font-size:12px}
+    #bq-modal #bqx-clist>article:first-child{border-top:0;padding-top:4px}
+    #bq-modal .bq-cr div{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:space-between;padding:4px 0}
+    #bq-modal .bq-cr div>a{font-weight:600;text-decoration:none}
+    #bq-modal .bq-cr span{color:#5a6b7c}
+    #bq-modal .bq-cn{display:flex;align-items:flex-start;margin-top:12px;overflow-x:auto}
+    #bq-modal .bq-cn>a{flex:none;width:76px;text-align:center;font-size:12px;font-weight:600;text-decoration:none}
+    #bq-modal .bq-cn i{display:block;width:42px;height:42px;margin:0 auto 4px;border-radius:50%;background:#1f4c78;color:#fff;font-style:normal;font-size:14px;line-height:42px}
+    #bq-modal .bq-cn>span{flex:0 1 190px;min-width:96px;margin-top:20px;padding-top:6px;border-top:2px solid #b9cbdd;text-align:center;font-size:11px;line-height:1.3;color:#5a6b7c}
+    #bq-modal .bq-cn small{display:block}
+    #bq-modal .bq-cpw{overflow-x:auto;margin-bottom:6px}
+    #bq-modal .bq-cp{display:grid;gap:3px;align-items:stretch;font-size:11px;line-height:1.25}
+    #bq-modal .bq-cp>b{align-self:center;padding-right:10px;font-size:13px;position:sticky;left:0;background:#fff}
+    #bq-modal .bq-cp>small{text-align:center;color:#6b7c8d}
+    #bq-modal .bq-cp>div{display:flex;align-items:center;justify-content:center;min-height:38px;padding:3px 6px;border-radius:5px;background:#e9eff5;color:#33475b;text-align:center}
+    #bq-modal .bq-cp>div.e{background:none}
+    #bq-modal .bq-cp>div.v{background:#f8e3d2;color:#6e3510}
+    #bq-modal .bq-cp>div.j{background:#1f4c78;color:#fff}
+    #bq-modal .bq-cp span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+    #bq-modal .bq-cp em{align-self:center;text-align:center;font-style:normal;color:#9a4a16}
+    #bq-modal .bq-ck{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:16px;font-size:11px;color:#6b7c8d}
+    #bq-modal .bq-ck i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;background:#dbe5ee;vertical-align:-1px}
+    #bq-modal .bq-ck i.j{background:#1f4c78}
+    #bq-modal .bq-ck i.v{background:#efb489}
+    #bq-modal .bq-cme{border:1px solid #d9e2ec;border-radius:16px;background:#fff;color:#1f4c78;padding:5px 13px;cursor:pointer}`;
   document.head.appendChild(fitxaCss);
 
   const modal = document.createElement('div');
@@ -2595,7 +2637,12 @@
     if (e.target === modal || e.target.closest('.bq-x')) return closeFitxa();
     const tab = e.target.closest('[data-tab]'), mate = e.target.closest('[data-mate]');
     if (tab) return showTab(tab.dataset.tab);
-    if (mate) { e.preventDefault(); return openFitxa(mate.dataset.mate, localRows(mate.dataset.mate), 'amb', fitxa); }
+    if (mate) { e.preventDefault(); return openFitxa(mate.dataset.mate, localRows(mate.dataset.mate), fitxa.tab === 'cur' ? 'cur' : 'amb', fitxa); }
+    const cvs = e.target.closest('[data-curvs]'), who1 = e.target.closest('[data-me]');
+    if (cvs) { e.preventDefault(); fitxa.vs = cvs.dataset.curvs; return showTab('vs'); }
+    if (who1) { try { localStorage.setItem(ME_KEY, who1.dataset.me); } catch (_) { /* res */ } ME = null; return loadCur(fitxa); }
+    if (e.target.id === 'bqx-cmore') { e.preventDefault(); fitxa.curAll = true; return renderCur(); }
+    if (e.target.id === 'bqx-cnotme') { e.preventDefault(); try { localStorage.removeItem(ME_KEY); } catch (_) { /* res */ } ME = null; const f = findMe(); fitxa.cur = null; fitxa.me = { pick: f.uuid ? [{ uuid: f.uuid, name: f.teams[0].p[0] }] : f.pick }; $('bqx-cwho').textContent = ''; return renderCur(); }
     if (e.target.id === 'bqx-retry') { e.preventDefault(); fitxa.asked = false; return loadFitxa(fitxa); }
     const vs = e.target.closest('[data-vs]');
     if (vs) { e.preventDefault(); fitxa.vs = vs.dataset.vs || null; return renderVs(); }
@@ -2830,14 +2877,348 @@
     if (fitxa === F && F.vs === m.uuid) renderVs();
     if (m.err) m.ev = null;   // en tornar-hi a entrar es torna a provar
   }
+  // ---------- Curiositats ----------
+  // Què té a veure la persona de la fitxa amb qui fa servir el cercador («tu»), amb el seu equip d'ara i amb la gent
+  // amb qui més ha jugat. Surt de les dades locals; a la Fede només s'hi demanen els partits de qui hi surt (queden desats).
+  // D'un partit, en local només se sap qui era a la plantilla: només es diu que algú hi va jugar si se'n tenen els partits.
+  const CUR_MAX = 6, CUR_ASK = 10;   // curiositats a la vista i consultes com a molt, a part de les de la mateixa persona
+  const ME_KEY = 'bq-jo';
+  const tidy = (n) => { const m = String(n || '').split(','), t = (m[1] ? m[1] + ' ' + m[0] : m[0]).trim();
+    return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (De|Del|La|I|Dels?|Las|Los|Y) (?=\S)/g, (x) => x.toLowerCase()) : t; };
+  const firstN = (n) => { const w = tidy(n).split(' '); return w[0].length > 2 && !/^(Maria|Mª|Anna|Ana)$/i.test(w[0]) || w.length < 3 ? w[0] : w.slice(0, 2).join(' '); };
+  const deN = (n) => (/^h?[aeiouàèéíòóú]/i.test(n) && !/^i[aeo]/i.test(n) ? "d'" : 'de ') + n;
+  const listCa = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' i ' + a[a.length - 1]);
+  const tkey = (any, key) => any + '|' + key;
+  const day = (g) => String(g[0]).slice(0, 10);
+  const estOf = (x) => Math.max(0, x.a + x.b - x.N, x.a * x.b / x.N);
+  // Qui ets: el que s'hagi triat o, si no, l'única Jana de l'equip sènior del Claret a l'última temporada que hi hagi
+  function findMe() {
+    let u = null;
+    try { u = localStorage.getItem(ME_KEY); } catch (e) { /* res */ }
+    if (u) { const t = teamsOf(u); if (t.length) return { uuid: u, teams: t }; }
+    const c = new Map();
+    for (const S of [...LIB.s.values()].sort((a, b) => b.any - a.any)) {
+      for (const g of Object.values(S.grups)) for (const key of g.e || []) {
+        const T = S.equips[key];
+        if (!T || !(normC(T.n) + normC(T.c)).includes(' claret ')) continue;
+        for (const p of T.p) if (p[1] && normC(p[0]).includes(' jana ')) c.set(p[1], { uuid: p[1], name: p[0], sr: (c.get(p[1]) || {}).sr || g.k.some((k) => AGES.senior.test(normC(k[3]))) });
+      }
+      if (c.size) break;
+    }
+    const all = [...c.values()], sr = all.filter((x) => x.sr), one = sr.length === 1 ? sr[0] : all.length === 1 ? all[0] : null;
+    return one ? { uuid: one.uuid, teams: teamsOf(one.uuid) } : { pick: all };
+  }
+  // Tot el que cal saber de tu, un sol cop mentre no canviïn les dades
+  let ME = null;
+  function meInfo() {
+    const v = [...LIB.s.values()].map((S) => `${S.any}:${Object.keys(S.equips).length}`).join();
+    if (ME && ME.v === v && Date.now() - ME.t < 60000) return ME;
+    const me = findMe();
+    if (!me.teams) return me;
+    const any = Math.max(...me.teams.map((t) => t.S.any));
+    const now = me.teams.filter((t) => t.S.any === any).sort((a, b) => (b.p[2] || 0) - (a.p[2] || 0))[0];
+    const mates = new Map(matesOf(me.uuid).map((m) => [m.uuid, { ...m, est: m.parts.reduce((n, x) => n + estOf(x), 0), since: Math.min(...m.parts.map((x) => x.any)) }]));
+    const team = new Map(now.T.p.filter((p) => p[1] && p[0] && p[1] !== me.uuid).map((p) => [p[1], p[0]]));
+    const gent = [...mates.values()].filter((m) => !team.has(m.uuid) && m.est >= 15).sort((a, b) => b.est - a.est).slice(0, 10);
+    return (ME = { v, t: Date.now(), uuid: me.uuid, name: now.p[0], teams: me.teams, keys: new Set(me.teams.map((t) => tkey(t.S.any, t.key))), any, now, mates, team, gent: new Map(gent.map((m) => [m.uuid, m])) });
+  }
+  // Edat de la categoria d'un equip («cadet»), si se sap
+  const catOf = (S, key) => { const g = Object.values(S.grups).find((x) => (x.e || []).includes(key)); const i = g && g.k[0] ? ageIdx(g.k[0][3]) : null; return i == null ? null : AGE_RANK[i]; };
+  const whenAge = (any, key) => { const c = LIB.s.get(any) && catOf(LIB.s.get(any), key); return c && c !== 'senior' ? AGES[c].label.toLowerCase() : ''; };
+  // Dues persones enllaçades per equips compartits: [[uuid, nom, partits, equip, temporada], ...] del mig (una o dues)
+  function chainTo(M, xm) {
+    const best = (m) => m.parts.reduce((a, x) => (estOf(x) > estOf(a) ? x : a));
+    let one = null;
+    for (const m of xm.values()) { const a = M.mates.get(m.uuid); if (a) { const s = Math.min(a.est, m.est); if (!one || s > one.s) one = { s, a, m }; } }
+    if (one && one.s >= 1) return [{ m: one.m, from: best(one.a), to: best(one.m) }];
+    let two = null;
+    for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
+      let A = null, B = null;
+      for (const p of T.p) {
+        const a = M.mates.get(p[1]), b = xm.get(p[1]);
+        if (a && (!A || a.est > A.est)) A = a;
+        if (b && (!B || b.est > B.est)) B = b;
+      }
+      if (A && B && A.uuid !== B.uuid && (!two || Math.min(A.est, B.est) > two.s)) two = { s: Math.min(A.est, B.est), A, B, any: S.any, key };
+    }
+    return two && two.s >= 1 ? [{ m: two.A, from: best(two.A), to: { any: two.any, key: two.key } }, { m: two.B, from: { any: two.any, key: two.key }, to: best(two.B) }] : null;
+  }
+
+  // Trossos visuals
+  const who = (uuid, name) => `<a href="#" data-mate="${esc(uuid)}">${esc(tidy(name))}</a>`;
+  const vsLink = (uuid, t = 'Veure els partits') => `<a href="#" class="bq-cgo" data-curvs="${esc(uuid)}">${t}</a>`;
+  const scoreH = (a, us, them, b, date) => `<div class="bq-cs"><span>${esc(a)}</span><b class="${us > them ? 'w' : ''}">${us}</b><i>–</i><b class="${them > us ? 'w' : ''}">${them}</b><span>${esc(b)}</span>${date ? `<small>${fmtDate(date)}</small>` : ''}</div>`;
+  const winsH = (w, l, a, b) => `<div class="bq-cw"><span>${esc(a)} <b>${w}</b></span><div><i style="flex:${w}"></i><i class="l" style="flex:${l}"></i></div><span><b>${l}</b> ${esc(b)}</span></div>`;
+  const init = (n) => { const w = tidy(n).split(' '); return esc((w[0][0] || '') + ((w[1] || '')[0] || '')); };
+  const rowsH = (rows) => { const h = rows.map((r) => `<div>${who(r.uuid, r.name)}<span>${r.t}</span></div>`);
+    return `<div class="bq-cr">${h.slice(0, 5).join('')}${h.length > 5 ? `<details><summary>i ${h.length - 5} més</summary>${h.slice(5).join('')}</details>` : ''}</div>`; };
+  const spanS = (set) => { const s = [...new Set(set)].sort((a, b) => a - b); return s.length > 1 && s[s.length - 1] - s[0] === s.length - 1 ? `${seasonLabel(s[0])} a ${seasonLabel(s[s.length - 1])}` : listCa(s.map(seasonLabel)); };
+
+  // El mateix dins d'una frase: «el 2019-20 i el 2021-22», «del 2019-20 al 2021-22»
+  const elS = (set) => { const t = spanS(set); return t.includes(' a ') ? 'del ' + t.replace(' a ', ' al ') : 'el ' + t; };
+
+  // Els dos camins, temporada a temporada: on éreu, quan compartíeu equip i quan us vau enfrontar
+  function pathsH(M, F, xt, games) {
+    const main = (ts, any) => ts.filter((t) => t.S.any === any).sort((a, b) => (b.p[2] || 0) - (a.p[2] || 0));
+    const all = [...M.teams, ...xt].map((t) => t.S.any), lo = Math.min(...all), hi = Math.max(...all);
+    let h = '';
+    for (let s = lo, i = 2; s <= hi; s++, i++) {
+      const a = main(M.teams, s), b = main(xt, s), same = a.find((x) => b.some((y) => y.key === x.key));
+      const n = games.filter((g) => g.any === s).length, at = (r) => `style="grid-column:${i};grid-row:${r}"`;
+      const cell = (l, r) => `<div ${at(r)} class="${l.length ? n ? 'v' : '' : 'e'}" title="${esc(l.map((t) => t.T.n).join(' · '))}">${l.length ? `<span>${esc(l[0].T.n)}</span>` : ''}</div>`;
+      h += `<small ${at(1)}>${seasonLabel(s)}</small>` + (same ? `<div ${at('2 / 5')} class="j" title="${esc(same.T.n)}"><span>${esc(same.T.n)}</span></div>`
+        : cell(a, 2) + (n ? `<em ${at(3)}>${n} ${n > 1 ? 'cops' : 'cop'} rivals</em>` : '') + cell(b, 4));
+    }
+    return `<div class="bq-cpw"><div class="bq-cp" style="grid-template-columns:auto repeat(${hi - lo + 1},minmax(92px,1fr))"><b style="grid-row:2">Tu</b><b style="grid-row:4">${esc(firstN(F.name))}</b>${h}</div></div>
+      <div class="bq-ck"><span><i class="j"></i>mateix equip</span><span><i class="v"></i>rivals</span><span><i></i>cadascú pel seu cantó</span></div>`;
+  }
+
+  // Les curiositats, de més a menys sorprenent, i quins partits caldria mirar per poder-ne dir més.
+  // ev(uuid, clau): partits que va jugar aquella persona amb aquell equip; null si no se saben
+  function curiosities(F, M, ev) {
+    const X = F.uuid, x = esc(firstN(F.name)), self = X === M.uuid, out = [], ask = new Map();
+    const AR = M.any === CURRENT ? "d'ara" : `del ${seasonLabel(M.any)}`;
+    const nm = (n) => { const f = firstN(n); return esc(f === firstN(F.name) ? tidy(n).split(' ').slice(0, 2).join(' ') : f); };   // si es diuen igual, amb cognom
+    const add = (s, k, t, d, v = '', go = '') => out.push({ s, k, t, d, v, go });
+    const want = (any, u, key) => { if (ptKey(u, key)) ask.set(u + '|' + key, [any, u, key]); };
+    const xt = teamsOf(X), xm = new Map(matesOf(X).map((m) => [m.uuid, { ...m, est: m.parts.reduce((n, p) => n + estOf(p), 0) }]));
+    if (!F.rivals) F.rivals = rivalsOf(X);
+    const inTeam = M.team.has(X);
+    // Un partit d'aquella persona: l'entrada; undefined si no hi va jugar; null si no se sap
+    const at = (u, key, date, us, them) => { const l = ev(u, key); return !l ? null : l.find((e) => String(e[0]).slice(0, 10) === date && (e[12] == null || (e[12] === us && e[13] === them))); };
+    // Partits contra una persona: cada un un sol cop, amb el que va fer cadascú; fora els que se sap segur que algú no va jugar
+    const gamesVs = (u) => {
+      const m = F.rivals.find((r) => r.uuid === u), seen = new Set();
+      return !m ? [] : m.games.filter((g) => { const k = `${g.date}|${g.us}|${g.them}`; return !seen.has(k) && seen.add(k); })
+        .map((g) => ({ ...g, a: at(X, g.A[0], g.date, g.us, g.them), b: at(u, g.B[0], g.date, g.them, g.us) }))
+        .filter((g) => g.a !== undefined && g.b !== undefined).map((g) => ({ ...g, sure: !!(g.a && g.b) })).sort((a, b) => (a.date < b.date ? -1 : 1));
+    };
+    const isMine = (any, key) => M.keys.has(tkey(any, key));
+    const teamN = (any, key) => LIB.s.get(any).equips[key].n;
+
+    // --- Companyes d'ara i la teva gent, a l'altra banda de la pista o al mateix equip, sense tu ---
+    const rivalRows = [];
+    if (!self) for (const [u, name] of M.team) {
+      if (u === X) continue;
+      const gs = gamesVs(u).filter((g) => !isMine(g.any, g.B[0]));   // sent del teu equip ja surt a «amb tu»
+      if (!gs.length) continue;
+      const best = gs.filter((g) => g.sure).sort((a, b) => b.a[2] + b.b[2] - a.a[2] - a.b[2])[0];
+      rivalRows.push({ uuid: u, name, gs, best, f: gs[0], sure: gs.every((g) => g.sure) });
+    }
+    rivalRows.sort((a, b) => (a.f.date < b.f.date ? -1 : 1));
+    rivalRows.slice(0, 5).forEach((r) => new Set(r.gs.map((g) => g.any + '|' + g.B[0])).forEach((k) => { const i = k.indexOf('|'); want(+k.slice(0, i), r.uuid, k.slice(i + 1)); }));
+    if (rivalRows.length) {
+      const r = rivalRows[0], g = r.f, n = nm(r.name), age = whenAge(g.any, g.A[0]), withMe = isMine(g.any, g.A[0]);
+      const times = r.gs.length > 1 ? `S'han trobat ${r.gs.length} vegades; la primera, el ${fmtDate(g.date)}` : `Va ser el ${fmtDate(g.date)}`;
+      const pts = g.sure ? ` ${x} va fer ${count(g.a[2], 'punt', 'punts')} i ${n}, ${g.b[2]}.` : '';
+      if (rivalRows.length === 1) add(95, 'rival', inTeam ? `${x} i ${n} havien estat rivals` : `${n}, del teu equip ${AR}, ja s'havia trobat ${x} en contra`,
+        `${times}${age ? `, a ${age}` : ''}${withMe ? ', i tu eres al costat ' + deN(x) : ''}.${pts || (g.sure ? '' : ' Hi consten els seus equips; no se sap segur si totes dues persones van jugar.')}${inTeam ? ` ${M.any === CURRENT ? 'Ara' : 'Després'} comparteixen equip amb tu.` : ''}`,
+        scoreH(g.A[1].n, g.us, g.them, g.B[1].n, g.date), vsLink(r.uuid));
+      else {
+        const sure = rivalRows.every((y) => y.sure);
+        add(95, 'rival', inTeam ? `${x} havia tingut en contra ${rivalRows.length} companyes de l'equip ${AR}` : `${rivalRows.length} companyes teves ${AR} ja s'havien trobat ${x} en contra`,
+          `La primera va ser ${n}, el ${fmtDate(g.date)}${age ? `, a ${age}` : ''}: ${esc(g.A[1].n)} ${g.us} – ${g.them} ${esc(g.B[1].n)}.${pts}${sure ? '' : ' On hi ha ≈ només se sap que els seus equips van jugar en contra.'}`,
+          rowsH(rivalRows.map((y) => ({ ...y, t: `${y.sure ? '' : '≈ '}${count(y.gs.length, 'partit', 'partits')} · ${spanS(y.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(y.uuid)}">veure</a>` }))));
+      }
+    }
+    const mateRows = [];
+    if (!self) for (const [u, name] of M.team) {
+      const m = u !== X && xm.get(u);
+      const parts = m ? m.parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2) : [];
+      if (parts.length) mateRows.push({ uuid: u, name, parts: parts.sort((a, b) => a.any - b.any), n: Math.round(parts.reduce((s, p) => s + estOf(p), 0)) });
+    }
+    mateRows.sort((a, b) => a.parts[0].any - b.parts[0].any || b.n - a.n);
+    if (mateRows.length) {
+      const r = mateRows[0], p = r.parts[0], n = nm(r.name), since = (M.mates.get(r.uuid) || {}).since, gap = since - p.any, age = whenAge(p.any, p.key);
+      const before = gap > 0 ? `, ${gap > 1 ? gap + ' temporades' : 'una temporada'} abans que tu compartissis equip amb ${n}` : '';
+      if (mateRows.length === 1) add(92, 'junts', inTeam ? `${x} i ${n} ja es coneixien d'abans` : `${n}, del teu equip ${AR}, ja ha jugat amb ${x}`,
+        `Van compartir equip sense tu: ${esc(teamN(p.any, p.key))}, ${spanS(r.parts.map((q) => q.any))}${age ? ` (${age})` : ''}${before}. Van fer uns ${r.n} partits en el mateix equip.`,
+        `<div class="bq-cn">${[[X, F.name], [r.uuid, r.name]].map(([u, q]) => `<a href="#" data-mate="${esc(u)}"><i>${init(q)}</i>${esc(firstN(q))}</a>`).join(`<span>${esc(teamN(p.any, p.key))}<small>${seasonLabel(p.any)}</small></span>`)}</div>`);
+      else add(92, 'junts', inTeam ? `${x} ja havia jugat amb ${mateRows.length} de l'equip ${AR}` : `${mateRows.length} companyes teves ${AR} ja han jugat amb ${x}`,
+        `Sempre sense tu. La primera va ser ${n}, a ${esc(teamN(p.any, p.key))}, el ${seasonLabel(p.any)}${age ? ` (${age})` : ''}${before}.`,
+        rowsH(mateRows.map((y) => ({ ...y, t: `${esc(teamN(y.parts[0].any, y.parts[0].key))} · ${spanS(y.parts.map((q) => q.any))}` }))));
+    }
+    const common = [...M.gent.values()].filter((m) => { const q = xm.get(m.uuid); return m.uuid !== X && q && q.parts.some((p) => !isMine(p.any, p.key) && estOf(p) >= 2); });
+    if (!self && common.length) {
+      const list = common.map((m) => { const ps = xm.get(m.uuid).parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2); return { uuid: m.uuid, name: m.name, t: `amb ${esc(x)}: ${esc(teamN(ps[0].any, ps[0].key))}, ${spanS(ps.map((p) => p.any))}` }; });
+      add(48 + 6 * Math.min(5, common.length), 'gent', common.length === 1 ? `${x} i tu teniu ${nm(common[0].name)} en comú` : `${x} i tu teniu ${common.length} persones en comú`,
+        `De les ${M.gent.size} persones amb qui més has jugat (a part de l'equip ${AR}), ${common.length === 1 ? 'una també ha' : common.length + ' també han'} compartit equip amb ${x}, en temporades o equips on tu no hi eres.`, rowsH(list));
+    }
+
+    // --- Amb tu ---
+    const games = self ? [] : gamesVs(M.uuid);
+    const together = self ? [] : xt.filter((t) => isMine(t.S.any, t.key)).sort((a, b) => a.S.any - b.S.any);
+    for (const g of games) want(g.any, M.uuid, g.B[0]);
+    for (const t of together) want(t.S.any, M.uuid, t.key);
+    const sure = games.length && games.every((g) => g.sure), firstG = games[0], used = new Set();
+    if (games.length && together.length) {
+      const j = together.find((t) => t.S.any > firstG.any), k = together.filter((t) => t.S.any < firstG.any).pop();
+      if (j) add(88, 'canvi', `Primer rivals, després del mateix equip`, `El ${seasonLabel(firstG.any)} ${sure ? 'jugàveu en contra' : 'els vostres equips jugaven en contra'} (${esc(firstG.B[1].n)} i ${esc(firstG.A[1].n)}). El ${seasonLabel(j.S.any)} ja compartíeu equip, a ${esc(j.T.n)}.`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
+      else if (k) add(84, 'canvi', `Del mateix equip a rivals`, `El ${seasonLabel(k.S.any)} compartíeu equip, a ${esc(k.T.n)}. El ${seasonLabel(firstG.any)} ja us trobàveu en contra.`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
+      if (j || k) used.add(firstG.date);
+    }
+    if (games.length && !used.size && firstG.any < M.any) {
+      const l = games[games.length - 1], age = whenAge(firstG.any, firstG.A[0]), y = M.any - firstG.any;
+      used.add(firstG.date);
+      add(62 + 3 * Math.min(6, y), 'primer', `El primer cop ${sure ? 'que us vau enfrontar' : 'que els vostres equips es van enfrontar'} va ser fa ${y > 1 ? y + ' temporades' : 'una temporada'}`,
+        `Tu jugaves a ${esc(firstG.B[1].n)} i ${x}, a ${esc(firstG.A[1].n)}${age ? ` (${age})` : ''}. ${firstG.them > firstG.us ? 'Va guanyar el teu equip.' : firstG.them < firstG.us ? `Va guanyar l'equip ${deN(x)}.` : ''}${l !== firstG ? ` L'últim cop va ser el ${fmtDate(l.date)}.` : ''}`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
+    }
+    if (games.length > 1) {
+      const w = games.filter((g) => g.them > g.us).length, l = games.filter((g) => g.them < g.us).length, n = games.length;
+      const all = n > 2 && (w === n || l === n);
+      add((all ? 82 : 56) + Math.min(8, n), 'balanc', w === n && all ? `Sempre has guanyat contra ${x}` : l === n && all ? `Encara no has guanyat mai contra ${x}` : w > l ? `Contra ${x}, el balanç és teu` : w < l ? `Contra ${x}, el balanç és seu` : `Entre tu i ${x}, empat`,
+        `${sure ? `Heu jugat en contra ${n} vegades` : `Els vostres equips s'han enfrontat ${n} vegades`}: ${w} ${w === 1 ? 'victòria' : 'victòries'} del teu equip i ${l} del seu.${sure ? ` En punts, tu ${games.reduce((s, g) => s + g.b[2], 0)} i ${x} ${games.reduce((s, g) => s + g.a[2], 0)}.` : ''}`, winsH(w, l, 'Tu', x), vsLink(M.uuid));
+      const close = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(a.us - a.them) - Math.abs(b.us - b.them))[0], big = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them))[0];
+      const dif = (g) => Math.abs(g.us - g.them), res = (g) => scoreH(g.B[1].n, g.them, g.us, g.A[1].n, g.date), won = (g) => (g.them > g.us ? 'el teu equip' : `l'equip ${deN(x)}`);
+      if (close && dif(close) <= 3) { used.add(close.date); add(dif(close) <= 1 ? 76 : 66, 'ajustat', dif(close) ? `Un partit entre vosaltres es va decidir per ${dif(close)} ${dif(close) > 1 ? 'punts' : 'punt'}` : 'Vau acabar un partit empatats', `És el més ajustat dels ${n} que han jugat els vostres equips.${dif(close) ? ` Se'l va endur ${won(close)}.` : ''}`, res(close), vsLink(M.uuid)); }
+      if (big && dif(big) >= 25 && !used.has(big.date)) { used.add(big.date); add(dif(big) >= 40 ? 72 : 58, 'pallissa', `La pallissa més gran entre vosaltres: ${dif(big)} punts`, `Va guanyar ${won(big)}. És el més desigual dels ${n} partits entre els vostres equips.`, res(big), vsLink(M.uuid)); }
+    }
+    const sg = games.filter((g) => g.sure);
+    if (sg.length) {
+      const b = [...sg].sort((p, q) => q.a[2] - p.a[2])[0], m = [...sg].sort((p, q) => q.b[2] - p.b[2])[0];
+      const full = xt.every((t) => ev(X, t.key)), top = full ? Math.max(...xt.flatMap((t) => ev(X, t.key).map((e) => e[2]))) : Infinity;
+      if (b.a[2] >= 8) add(b.a[2] >= top ? 97 : 64 + Math.min(18, b.a[2] / 2), 'punts', b.a[2] >= top ? `El rècord ${deN(x)} és contra tu: ${b.a[2]} punts` : `${x} et va fer ${b.a[2]} punts`,
+        `${b.a[2] >= top ? 'No hi consta cap altre partit seu amb més punts' : 'És el seu millor partit contra tu'}. Aquell dia tu en vas fer ${b.b[2]} i ${b.them > b.us ? 'vau guanyar vosaltres' : b.them < b.us ? 'va guanyar el seu equip' : 'vau empatar'}.`, scoreH(b.B[1].n, b.them, b.us, b.A[1].n, b.date), vsLink(M.uuid));
+      if (m.b[2] >= 8 && (m !== b || b.a[2] < 8)) add(63 + Math.min(15, m.b[2] / 2), 'punts2', `Contra ${x} vas arribar a fer ${m.b[2]} punts`, `És el teu millor partit dels que heu coincidit en contra. ${x} en va fer ${m.a[2]}.`, scoreH(m.B[1].n, m.them, m.us, m.A[1].n, m.date), vsLink(M.uuid));
+    }
+    if (together.length) {
+      const tg = together.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = tg.filter(({ g }) => g[2] > g[3]).length, l = tg.filter(({ g }) => g[2] < g[3]).length;
+      const p = (xm.get(M.uuid) || { parts: [] }).parts, evs = together.map((t) => [ev(X, t.key), ev(M.uuid, t.key)]), exact = evs.every(([a, b]) => a && b),
+        est = exact ? evs.reduce((s, [a, b]) => { const h = new Set(b.map(gameId)); return s + a.filter((e) => h.has(gameId(e))).length; }, 0) : Math.round(p.reduce((s, q) => s + estOf(q), 0)), ss = [...new Set(together.map((t) => t.S.any))];
+      if (tg.length > 4 && est > 2) add(54 + (w / tg.length >= 0.75 || w / tg.length <= 0.25 ? 16 : 0), 'junts2', w / tg.length >= 0.75 ? `Al mateix equip, gairebé sempre guanyeu` : w / tg.length <= 0.25 ? `Al mateix equip us costa guanyar` : `${ss.length > 1 ? ss.length + ' temporades' : 'Una temporada'} al mateix equip`,
+        `Amb tu i ${x} a la plantilla (${spanS(ss)}), l'equip ha guanyat ${w} de ${tg.length} partits. Heu jugat ${exact ? '' : 'uns '}${est} partits al mateix equip.`, winsH(w, l, 'Victòries', 'Derrotes'));
+      const back = ss.find((s, i) => i && s - ss[i - 1] > 1);
+      if (back) add(83, 'retrobat', `Us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[ss.indexOf(back) - 1])}, cadascú va fer el seu camí i el ${seasonLabel(back)} vau tornar a coincidir, a ${esc(together.find((t) => t.S.any === back).T.n)}.`);
+      let best = null;
+      for (const t of together) { const A = ev(X, t.key), B = ev(M.uuid, t.key); if (A && B) for (const a of A) { const b = B.find((e) => gameId(e) === gameId(a)); if (b && a[2] >= 6 && b[2] >= 6 && (!best || a[2] + b[2] > best.a[2] + best.b[2])) best = { a, b, t }; } }
+      if (best) add(68 + Math.min(12, (best.a[2] + best.b[2]) / 4), 'dia', `El vostre millor dia: ${best.a[2] + best.b[2]} punts entre tu i ${x}`, `Tu en vas fer ${best.b[2]} i ${x}, ${best.a[2]}, amb ${esc(best.t.T.n)}.`, best.a[12] != null ? scoreH(best.t.T.n, best.a[12], best.a[13], best.a[1], String(best.a[0]).slice(0, 10)) : '');
+    }
+
+    // --- Quasi companyes i qui us connecta ---
+    if (!self && !together.length) {
+      const club = (t) => t.T.c || TEAM_CLUB.get(norm(t.T.n)) || '', cl = new Map();
+      for (const t of M.teams) { const c = norm(club(t)); if (c) for (const y of xt) if (norm(club(y)) === c) { if (!cl.has(c)) cl.set(c, { name: club(t), m: new Map(), x: new Map() }); cl.get(c).m.set(t.S.any, t); cl.get(c).x.set(y.S.any, y); } }
+      const c = [...cl.values()].sort((a, b) => b.x.size + b.m.size - a.x.size - a.m.size)[0];
+      if (c) {
+        const both = [...c.m.keys()].filter((s) => c.x.has(s)), xs = [...c.x.keys()], ms = [...c.m.keys()];
+        if (both.length) { const s = Math.max(...both); add(78, 'club', `Vau ser al mateix club a la vegada, però mai al mateix equip`, `A ${esc(c.name)}, ${elS(both)}: tu a ${esc(c.m.get(s).T.n)} i ${x} a ${esc(c.x.get(s).T.n)}.`); }
+        else { const g = Math.max(Math.min(...ms) - Math.max(...xs), Math.min(...xs) - Math.max(...ms)); add(80, 'club', g > 2 ? `Teniu un club en comú: ${esc(c.name)}` : `Per poc no vau coincidir a ${esc(c.name)}`, `${x} hi va ser ${elS(xs)} i tu, ${elS(ms)}. No hi vau arribar a coincidir.`); }
+      }
+    }
+    if (!self && !together.length && !games.length) {
+      const c = chainTo(M, xm);
+      if (c) {
+        const T = (p) => `<span>${esc(teamN(p.any, p.key))}<small>${seasonLabel(p.any)}</small></span>`, dot = (u, n, t) => `<a href="#" data-mate="${esc(u)}"><i>${init(n)}</i>${esc(t || firstN(n))}</a>`;
+        const h = `<div class="bq-cn">${dot(M.uuid, M.name, 'Tu')}${T(c[0].from)}${c.map((s) => dot(s.m.uuid, s.m.name) + T(s.to)).join('')}${dot(X, F.name)}</div>`;
+        add(74, 'cadena', c.length === 1 ? `${nm(c[0].m.name)} us connecta` : `Us separen dues persones`,
+          c.length === 1 ? `No heu coincidit mai, ni a favor ni en contra, però ${esc(tidy(c[0].m.name))} ha compartit equip amb tu i també amb ${x}.` : `No heu coincidit mai, però pots arribar a ${x} a través ${deN(esc(tidy(c[0].m.name)))} i ${esc(tidy(c[1].m.name))}: cada parella ha compartit equip.`, h);
+      }
+    }
+
+    // --- Partits concrets amb la gent del teu equip ---
+    const duel = rivalRows.filter((r) => r.best && r.best.a[2] >= 8 && r.best.b[2] >= 8 && r.best.a[2] + r.best.b[2] >= 20).sort((a, b) => b.best.a[2] + b.best.b[2] - a.best.a[2] - a.best.b[2])[0];
+    if (duel) add(77, 'duel', `Duel: ${x} ${duel.best.a[2]}, ${nm(duel.name)} ${duel.best.b[2]}`, `És el partit en contra en què més punts van sumar entre ${x} i ${nm(duel.name)}.`, scoreH(duel.best.A[1].n, duel.best.us, duel.best.them, duel.best.B[1].n, duel.best.date), vsLink(duel.uuid));
+    const xev = xt.map((t) => [t, ev(X, t.key)]);
+    if (xev.every(([, l]) => l)) {
+      const top = xev.flatMap(([t, l]) => l.map((e) => ({ t, e }))).sort((a, b) => b.e[2] - a.e[2])[0];
+      const d = top && String(top.e[0]).slice(0, 10), hitG = (u) => gamesVs(u).find((g) => g.date === d && g.A[0] === top.t.key);
+      if (top && top.e[2] >= 10 && !games.some((g) => g.date === d && g.sure)) {
+        const known = [...M.team, ...[...M.gent].map(([u, m]) => [u, m.name])].filter(([u]) => u !== X).map(([u, n]) => [u, n, hitG(u)]).filter(([, , g]) => g && !isMine(g.any, g.B[0]));
+        if (known.length) {
+          const [u, n, g] = known.find(([, , q]) => q.sure) || known[0];
+          want(g.any, u, g.B[0]);
+          add(86, 'record', self ? `El teu rècord, ${top.e[2]} punts, va ser contra l'equip ${deN(nm(n))}` : `El rècord ${deN(x)}, ${top.e[2]} punts, va ser contra ${g.sure ? '' : "l'equip "}${g.sure ? nm(n) : deN(nm(n))}`,
+            `${who(u, n)} ${M.team.has(u) ? `és del teu equip ${AR}` : 'és de les persones amb qui més has jugat'}${g.sure ? ` i aquell dia va fer ${count(g.b[2], 'punt', 'punts')}` : ' i era a la plantilla rival'}.`, scoreH(g.A[1].n, g.us, g.them, g.B[1].n, g.date), vsLink(u));
+        } else if (self) add(60, 'record', `El teu rècord: ${top.e[2]} punts`, `El vas fer amb ${esc(top.t.T.n)}, contra ${esc(top.e[1])}.`, top.e[12] != null ? scoreH(top.t.T.n, top.e[12], top.e[13], top.e[1], d) : '');
+      }
+    }
+
+    // --- La teva pròpia fitxa: tu i el teu equip ---
+    if (self) {
+      const rs = [...M.team].map(([u, name]) => ({ uuid: u, name, gs: gamesVs(u) })).filter((r) => r.gs.length).sort((a, b) => (a.gs[0].date < b.gs[0].date ? -1 : 1));
+      if (rs.length) { const g = rs[0].gs[0]; add(95, 'rival', rs.length > 1 ? `${rs.length} companyes teves ${AR} havien estat rivals teves` : `${nm(rs[0].name)} havia estat rival teva`, `La primera, ${nm(rs[0].name)}, el ${fmtDate(g.date)}: ${esc(g.A[1].n)} ${g.us} – ${g.them} ${esc(g.B[1].n)}. El recompte és de partits entre els vostres equips.`,
+        rowsH(rs.map((r) => ({ ...r, t: `${count(r.gs.length, 'partit', 'partits')} · ${spanS(r.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(r.uuid)}">veure</a>` })))); }
+      const old = [...M.team.keys()].map((u) => M.mates.get(u)).filter((m) => m && m.since < M.any).sort((a, b) => a.since - b.since || b.est - a.est);
+      if (old.length) add(80, 'antiga', `${nm(old[0].name)} és qui fa més temps que tens al costat`, `Vau compartir equip per primer cop el ${seasonLabel(old[0].since)}. De l'equip ${AR}, ja havies jugat abans amb ${old.length} de ${M.team.size}.`, rowsH(old.map((m) => ({ uuid: m.uuid, name: m.name, t: `des del ${seasonLabel(m.since)} · uns ${Math.round(m.est)} partits` }))));
+      for (const m of old) { const ss = [...new Set(m.parts.map((p) => p.any))].sort((a, b) => a - b), i = ss.findIndex((s, j) => j && s - ss[j - 1] > 1); if (i > 0) { add(85, 'retrobat', `${nm(m.name)} i tu us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[i - 1])} i no hi vau tornar fins al ${seasonLabel(ss[i])}.`); break; } }
+      let pre = null;
+      for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
+        if (isMine(S.any, key) || (key.includes('|') && T.uu && S.equips[T.uu])) continue;
+        const l = T.p.filter((p) => M.team.has(p[1]) && p[2] > 0);
+        if (l.length > 1 && S.any < M.any && (!pre || l.length > pre.l.length || (l.length === pre.l.length && S.any < pre.any))) pre = { l, any: S.any, T };
+      }
+      if (pre) add(87, 'abans', `${pre.l.length} companyes teves ja jugaven al mateix equip sense tu`, `Era ${esc(pre.T.n)}, el ${seasonLabel(pre.any)}: ${listCa(pre.l.map((p) => who(p[1], p[0])))}.`);
+      const tg = M.teams.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = [...tg].sort((a, b) => b.g[2] - b.g[3] - a.g[2] + a.g[3])[0];
+      if (w && w.g[2] - w.g[3] >= 20) add(58, 'pallissa', `La victòria més gran d'un equip teu: ${w.g[2] - w.g[3]} punts`, `Amb ${esc(w.t.T.n)}, el ${seasonLabel(w.t.S.any)}.`, scoreH(w.t.T.n, w.g[2], w.g[3], w.g[1], day(w.g)));
+    }
+    for (const t of xt) if (ptKey(X, t.key)) ask.delete(X + '|' + t.key);
+    const head = !self && (games.length || together.length) ? pathsH(M, F, xt, games) : '';
+    return { list: out.sort((a, b) => b.s - a.s), head, ask: [...xt.filter((t) => ptKey(X, t.key)).map((t) => [t.S.any, X, t.key]), ...[...ask.values()].slice(0, CUR_ASK)] };
+  }
+
+  // Calcula les curiositats amb els partits que ja hi ha desats (cap petició)
+  async function buildCur(F, M) {
+    const G = new Map(), miss = new Map();
+    const ev = (u, key) => { const k = u + '|' + key; if (!G.has(k)) miss.set(k, [u, key]); return G.get(k) || null; };
+    let r;
+    // Els partits es llegeixen del navegador a mesura que calen: es repeteix fins que no en falti cap
+    for (let i = 0; i < 5; i++) {
+      r = curiosities(F, M, ev);
+      if (!miss.size) break;
+      await Promise.all([...miss].map(async ([k, [u, key]]) => G.set(k, await peekGames(u, key))));
+      miss.clear();
+    }
+    return r;
+  }
+  async function loadCur(F) {
+    if (F.cur) return renderCur();
+    const M = meInfo();
+    F.me = M;
+    if (!M.uuid) return renderCur();
+    F.cur = await buildCur(F, M);
+    if (fitxa !== F) return;
+    const todo = F.cur.ask.filter(([, u, key]) => !mem.has(ptKey(u, key))), id = ([, u, key]) => u + '|' + key;
+    F.curAsk = todo.length ? [0, todo.length] : null;
+    renderCur();
+    F.cur.ask.forEach((q) => setLoad(F, id(q), todo.includes(q) ? 'wait' : loadState(mem.get(ptKey(q[1], q[2])), 1)));
+    if (!todo.length) return;
+    try {
+      for (const q of todo) {
+        if (fitxa !== F) return;
+        setLoad(F, id(q), loadState(await loadPlayerTeam(...q), 1));
+        F.curAsk[0]++;
+        if (F.tab === 'cur' && fitxa === F) $('bqx-cmsg').textContent = curMsg(F);
+      }
+    } catch (e) { F.curErr = netWhy(e); todo.slice(F.curAsk[0]).forEach((q) => setLoad(F, id(q), 'err')); }
+    const r = await buildCur(F, M);
+    F.cur = r; F.curAsk = null;
+    if (fitxa === F) renderCur();
+  }
+  const curMsg = (F) => `Mirant els partits concrets, per si n'hi ha alguna de millor… ${F.curAsk[0]} de ${F.curAsk[1]}`;
+  function renderCur() {
+    const F = fitxa, M = F && F.me;
+    if (!M) return;
+    if (!M.uuid) {
+      $('bqx-clist').innerHTML = `<div style="margin:6px 0 10px">Les curiositats es miren des del teu punt de vista. Qui ets?</div>` +
+        [...(M.pick || []), ...((M.pick || []).some((p) => p.uuid === F.uuid) ? [] : [{ uuid: F.uuid, name: F.name }])].map((p) => `<button type="button" class="bq-cme" data-me="${esc(p.uuid)}">${esc(tidy(p.name))}</button>`).join(' ');
+      $('bqx-cmsg').textContent = '';
+      return;
+    }
+    const { list, head } = F.cur, vis = F.curAll ? list : list.slice(0, CUR_MAX);
+    $('bqx-clist').innerHTML = head + (vis.length ? vis.map((c) => `<article class="bq-cc k-${c.k}"><h4>${c.t}</h4><p>${c.d}</p>${c.v}${c.go}</article>`).join('')
+      : `<div class="bq-sub">${F.curAsk ? '' : `No s'ha trobat res que relacioni ${esc(firstN(F.name))} amb tu o amb la teva gent.`}</div>`) +
+      (list.length > vis.length ? `<a href="#" id="bqx-cmore" class="bq-sub">Mostra'n ${list.length - vis.length} més</a>` : '');
+    $('bqx-cmsg').innerHTML = F.curAsk ? esc(curMsg(F)) : F.curErr ? `<span style="color:#b00">No s'han pogut mirar tots els partits concrets: ${F.curErr}</span>` : '';
+    $('bqx-cwho').innerHTML = `Des del punt de vista ${deN(esc(tidy(M.name)))} i ${esc(M.now.T.n)} (${seasonLabel(M.any)}). <a href="#" id="bqx-cnotme">No ets tu?</a>`;
+  }
   async function showTab(tab) {
     const F = fitxa;
     F.tab = tab;
     modal.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    for (const t of ['stats', 'amb', 'vs']) $('bqx-' + t).style.display = tab === t ? '' : 'none';
+    for (const t of ['stats', 'amb', 'vs', 'cur']) $('bqx-' + t).style.display = tab === t ? '' : 'none';
     if (tab === 'stats') return loadFitxa(F);
     peekFitxa(F);
-    $(tab === 'amb' ? 'bqx-q' : 'bqx-vq').focus({ preventScroll: true });
+    if (tab !== 'cur') $(tab === 'amb' ? 'bqx-q' : 'bqx-vq').focus({ preventScroll: true });
     await LIB.ready;
     if (fitxa !== F) return;
     if (tab === 'amb' && !F.mates) {
@@ -2847,12 +3228,13 @@
       renderMates();
     }
     if (tab === 'vs') { if (!F.rivals) F.rivals = rivalsOf(F.uuid); renderVs(); }
+    if (tab === 'cur') loadCur(F);
     // Què falta a les dades locals
     const miss = SEASONS.map((s) => [s, LIB.s.get(s)]).filter(([, S]) => !listed(S) || pendingOf(S).length)
       .map(([s, S]) => [s, listed(S) ? pendingOf(S).length : 0]);
     const cur = LIB.s.get(CURRENT), upTo = cur && !miss.some((m) => m[0] === CURRENT) ? oldest(cur) : 0;
     $('bqx-mnote').innerHTML = 'Els equips sense estadístiques públiques no hi surten.<br>' + localNote(SEASONS, miss, upTo < Infinity ? upTo : 0);
-    $('bqx-vnote').innerHTML = $('bqx-mnote').innerHTML;
+    $('bqx-vnote').innerHTML = $('bqx-cnote').innerHTML = $('bqx-mnote').innerHTML;
   }
 
   function openFitxa(uuid, rows, tab = 'stats', back = null, keep = {}) {
@@ -2864,7 +3246,7 @@
       ${back ? `<a href="#" id="bqx-back" class="bq-sub">← ${esc(back.name)}</a>` : ''}
       <h2>${esc(fitxa.name)}</h2>
       <div class="bq-sub" id="bqx-sub"></div>
-      <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button><button type="button" data-tab="vs">Enfrontaments</button></div>
+      <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button><button type="button" data-tab="vs">Enfrontaments</button><button type="button" data-tab="cur">Curiositats</button></div>
       <div id="bqx-amb">
         <input id="bqx-q" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
         <div id="bqx-count" class="bq-sub" style="margin-bottom:8px"></div>
@@ -2875,6 +3257,12 @@
         <input id="bqx-vq" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
         <div id="bqx-vlist"></div>
         <div id="bqx-vnote" class="bq-sub" style="margin-top:12px"></div>
+      </div>
+      <div id="bqx-cur">
+        <div id="bqx-cmsg" class="bq-sub" style="margin-bottom:8px"></div>
+        <div id="bqx-clist"><div class="bq-sub">Buscant curiositats…</div></div>
+        <div id="bqx-cwho" class="bq-sub" style="margin-top:14px"></div>
+        <div id="bqx-cnote" class="bq-sub"></div>
       </div>
       <div id="bqx-stats"><div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
         <input id="bqx-min" type="number" min="1" value="1" style="width:56px;display:inline-block" class="form-control input-sm"> partits

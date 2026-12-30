@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.1
+// @version      2.9.2
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2574,6 +2574,14 @@
     #bq-modal .bq-mate{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #dde4ee}
     #bq-modal .bq-mate>*{flex:1;min-width:0}
     #bq-modal .bq-mate a{color:#1f4c78;font-weight:600;text-decoration:none}
+    #bq-modal .bq-vg{background:#fff;border:1px solid #ccd;border-radius:6px;padding:10px 12px;margin-bottom:8px}
+    #bq-modal .bq-vg p{margin:0 0 8px;text-align:center;font-size:12px;color:#666}
+    #bq-modal .bq-vg p b{color:#1f4c78}
+    #bq-modal .bq-vg>div{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;text-align:center}
+    #bq-modal .bq-vg>div>div b{font-size:24px;color:#1f4c78;margin:0 5px;line-height:1.1}
+    #bq-modal .bq-vg em{color:#888;margin-left:5px}
+    #bq-modal .bq-vg small{display:block;margin-top:2px}
+    #bq-modal .bq-vg strong{font-size:16px;white-space:nowrap;color:#555}
     #bq-modal .bq-mate a:hover{text-decoration:underline}
     #bq-modal .bq-mate>b{flex:0 0 84px;text-align:right;white-space:nowrap}
     #bq-modal .bq-mh,#bq-modal .bq-mh b{color:#666;font-size:12px;font-weight:400;white-space:normal;align-items:flex-end}
@@ -2766,7 +2774,8 @@
     await countMates(F);
     if (fitxa === F) renderMates();
   }
-  // Persones que han estat a un equip rival: { uuid, name, teams, games: [{ any, date, A:[clau,equip], B:[clau,equip], us, them }] }
+  const catShort = (c) => String(c || '').replace(/^C\.? ?[CT]\.? +/i, '');   // «C.c. Segona Categoria Femenina» -> «Segona Categoria Femenina»
+  // Persones que han estat a un equip rival: { uuid, name, teams, games: [{ any, date, A:[clau,equip], B:[clau,equip], us, them, cat }] }
   function rivalsOf(uuid) {
     const want = new Map(), seasons = new Set(), all = new Map();
     for (const { S, key, T } of teamsOf(uuid)) for (const g of T.g || []) {
@@ -2775,11 +2784,23 @@
       want.get(k).push({ S, key, T, g, best: 0 });
       seasons.add(S);
     }
+    // Categories de cada equip: la d'un partit és la que tenen en comú tots dos (si en tenen i no en comparteixen cap, no és el rival)
+    const cats = new Map([...seasons].map((S) => {
+      const m = new Map();
+      for (const g of Object.values(S.grups)) for (const e of g.k[0] ? g.e || [] : []) { if (!m.has(e)) m.set(e, new Map()); m.get(e).set(g, g.k[0][3]); }
+      return [S, m];
+    }));
+    const catsOf = (S, a, b) => {
+      const x = cats.get(S).get(a), y = cats.get(S).get(b);
+      return x && y ? [...new Set([...x].filter(([g]) => y.has(g)).map(([, c]) => c))] : null;
+    };
     // El rival és l'equip amb el mateix partit vist de l'altra banda (alguns han canviat de nom: n'hi ha prou que quadri un dels dos)
     for (const S of seasons) for (const [key, T] of Object.entries(S.equips)) for (const g of T.g || []) {
       for (const w of want.get(`${S.any}|${String(g[0]).slice(0, 10)}|${g[2]}|${g[3]}`) || []) {
         const v = (w.g[1] === T.n) + (g[1] === w.T.n);
-        if (w.key !== key && v > w.best) { w.best = v; w.rival = [key, T]; }
+        if (w.key === key || v <= w.best) continue;
+        const c = catsOf(S, w.key, key);
+        if (!c || c.length) { w.best = v; w.rival = [key, T]; w.cat = (c || []).map(catShort).join(' / '); }
       }
     }
     for (const w of [].concat(...want.values())) if (w.rival) for (const [name, u] of w.rival[1].p) {
@@ -2787,7 +2808,7 @@
       let m = all.get(u);
       if (!m) all.set(u, m = { uuid: u, name, teams: new Map(), games: [] });
       addTeam(m, w.rival[1], w.S.any);
-      m.games.push({ any: w.S.any, date: String(w.g[0]).slice(0, 10), A: [w.key, w.T], B: w.rival, us: w.g[2], them: w.g[3] });
+      m.games.push({ any: w.S.any, date: String(w.g[0]).slice(0, 10), A: [w.key, w.T], B: w.rival, us: w.g[2], them: w.g[3], cat: w.cat });
     }
     return [...all.values()].sort((a, b) => b.games.length - a.games.length || a.name.localeCompare(b.name));
   }
@@ -2838,7 +2859,7 @@
     $('bqx-vq').style.display = m ? 'none' : '';
     if (!m) {
       $('bqx-vlist').innerHTML = !F.rivals.length ? '<div class="bq-sub">No hi ha cap partit seu a les dades locals.</div>'
-        : peopleList(F.rivals, F.vq, 'Partits entre els equips', 'data-vs', (x) => x.games.length, 'No s\'ha enfrontat a ningú que es digui');
+        : peopleList(F.rivals, F.vq, 'Partits entre els equips', 'data-vs', (x) => `<a href="#" data-vs="${esc(x.uuid)}">${x.games.length} · veure</a>`, 'No s\'ha enfrontat a ningú que es digui');
       return;
     }
     if (!m.ev && !m.loading) loadVs(F, m);
@@ -2851,18 +2872,19 @@
       .map((g) => ({ g, a: find(F.uuid, g.A[0], g, g.us, g.them), b: find(m.uuid, g.B[0], g, g.them, g.us) }));
     const both = rows.filter((x) => x.a && x.b), sum = (k) => both.reduce((n, x) => n + x[k][2], 0);
     const w = both.filter((x) => x.g.us > x.g.them).length, l = both.filter((x) => x.g.us < x.g.them).length;
-    const cell = (e) => (e ? `<b>${e[2]}</b>` : e === undefined ? '<small>no va jugar</small>' : m.loading ? '…' : '–');
+    const side = (n, T, e) => `<div><span>${esc(n)}</span>${e ? `<b>${e[2]}</b><span>${e[2] === 1 ? 'punt' : 'punts'}</span>`
+      : `<em>${e === undefined ? 'no va jugar' : m.loading ? 'carregant…' : 'punts no disponibles'}</em>`}<small>${esc(T.n)}</small></div>`;
     const unknown = rows.some((x) => x.a === null || x.b === null);
-    const short = (n) => esc(n.split(' ')[0]);
+    let nA = firstN(F.name), nB = firstN(m.name);
+    if (nA === nB) [nA, nB] = [F.name, m.name].map((n) => tidy(n).split(' ').slice(0, 2).join(' '));
     $('bqx-vlist').innerHTML = `<a href="#" data-vs="" class="bq-sub">← Tots els rivals</a>
       <h3 style="margin:8px 0 4px">${esc(F.name)} – <a href="#" data-mate="${esc(m.uuid)}">${esc(m.name)}</a></h3>
       <div style="margin-bottom:10px">${m.loading ? 'Carregant els punts de cada partit…'
         : m.err ? `<span style="color:#b00">No s'han pogut carregar els punts: ${m.err}</span>`
-          : both.length ? `S'han enfrontat ${both.length} ${both.length > 1 ? 'vegades' : 'vegada'}. Victòries: <b>${w} – ${l}</b>. Punts: <b>${sum('a')} – ${sum('b')}</b>.`
+          : both.length ? `S'han enfrontat ${both.length} ${both.length > 1 ? 'vegades' : 'vegada'}. Victòries: <b>${w} – ${l}</b>. Punts: ${esc(nA)} <b>${sum('a')}</b>, ${esc(nB)} <b>${sum('b')}</b>.`
             : unknown ? 'La Fede no dona els partits d\'alguna de les dues persones.' : 'Els seus equips s\'han enfrontat, però mai no han jugat totes dues persones el mateix partit.'}</div>
-      <div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Partit</th><th class="num">Punts ${short(F.name)}</th><th class="num">Punts ${short(m.name)}</th></tr></thead>
-      <tbody>${rows.map(({ g, a, b }) => `<tr${a === undefined || b === undefined ? ' style="opacity:.55"' : ''}><td style="white-space:nowrap">${fmtDate(g.date)}</td>
-        <td>${esc(g.A[1].n)} <b style="white-space:nowrap">${g.us} – ${g.them}</b> ${esc(g.B[1].n)}</td><td class="num">${cell(a)}</td><td class="num">${cell(b)}</td></tr>`).join('')}</tbody></table></div>`;
+      ${rows.map(({ g, a, b }) => `<div class="bq-vg"><p>${fmtDate(g.date)}${g.cat ? ` · <b>${esc(g.cat)}</b>` : ''}</p>
+        <div>${side(nA, g.A[1], a)}<strong>${g.us} – ${g.them}</strong>${side(nB, g.B[1], b)}</div></div>`).join('')}`;
   }
   // Partits de les dues persones amb els equips que s'han enfrontat (una consulta per persona i equip; queden desats)
   async function loadVs(F, m) {

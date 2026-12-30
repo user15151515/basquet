@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.2
+// @version      2.9.3
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2601,6 +2601,8 @@
     #bq-modal .bq-cc p{margin:0;font-size:14px;line-height:1.5;color:#43566a;max-width:66ch}
     #bq-modal .bq-cgo{display:inline-block;margin-top:8px;font-size:12px}
     #bq-modal .bq-cs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:10px;font-size:13px;color:#1b2f43}
+    #bq-modal :is(.bq-cs,.bq-cn>span,.bq-cp,.bq-cr span) a[target]{color:inherit;text-decoration:underline;text-decoration-color:#a9bccd;text-underline-offset:2px}
+    #bq-modal :is(.bq-cs,.bq-cn>span,.bq-cp,.bq-cr span) a[target]:hover{text-decoration-color:currentColor}
     #bq-modal .bq-cs b{font-size:22px;line-height:1.1;font-weight:400;color:#6b7c8d}
     #bq-modal .bq-cs b.w{font-weight:700;color:#1f4c78}
     #bq-modal .bq-cs i{color:#93a1af;font-style:normal}
@@ -2970,7 +2972,22 @@
   // Trossos visuals
   const who = (uuid, name) => `<a href="#" data-mate="${esc(uuid)}">${esc(tidy(name))}</a>`;
   const vsLink = (uuid, t = 'Veure els partits') => `<a href="#" class="bq-cgo" data-curvs="${esc(uuid)}">${t}</a>`;
-  const scoreH = (a, us, them, b, date) => `<div class="bq-cs"><span>${esc(a)}</span><b class="${us > them ? 'w' : ''}">${us}</b><i>–</i><b class="${them > us ? 'w' : ''}">${them}</b><span>${esc(b)}</span>${date ? `<small>${fmtDate(date)}</small>` : ''}</div>`;
+  // Un equip, amb enllaç a la seva pàgina de la Fede d'aquella temporada (t: un altre text per a l'enllaç)
+  const teamH = (any, key, T, t) => { const id = key.includes('|') ? key.split('|')[1] : key; return link(teamUrl(any, id, T.n), t || T.n); };
+  const keyH = (p, t) => teamH(p.any, p.key, LIB.s.get(p.any).equips[p.key], t);
+  // Equips compartits: el nom i, si hi van ser més d'una temporada, un enllaç per a cadascuna
+  const partsH = (parts) => {
+    const m = new Map();
+    for (const p of parts) { const n = LIB.s.get(p.any).equips[p.key].n; if (!m.has(n)) m.set(n, new Map()); m.get(n).set(p.any, p); }
+    return [...m.values()].map((l) => { const ps = [...l.values()]; return keyH(ps[0]) + ' ' + (ps.length > 1 ? listCa(ps.map((p) => keyH(p, seasonLabel(p.any)))) : seasonLabel(ps[0].any)); }).join(' · ');
+  };
+  // El rival d'un partit d'equip: el que té el mateix partit vist de l'altra banda; si no es troba, només el nom
+  function oppH(any, name, date, us, them) {
+    for (const [key, T] of Object.entries(LIB.s.get(any).equips)) if (T.n === name && (T.g || []).some((g) => day(g) === date && g[2] === them && g[3] === us)) return teamH(any, key, T);
+    return esc(name);
+  }
+  // a i b: equips ja en HTML
+  const scoreH = (a, us, them, b, date) => `<div class="bq-cs"><span>${a}</span><b class="${us > them ? 'w' : ''}">${us}</b><i>–</i><b class="${them > us ? 'w' : ''}">${them}</b><span>${b}</span>${date ? `<small>${fmtDate(date)}</small>` : ''}</div>`;
   const winsH = (w, l, a, b) => `<div class="bq-cw"><span>${esc(a)} <b>${w}</b></span><div><i style="flex:${w}"></i><i class="l" style="flex:${l}"></i></div><span><b>${l}</b> ${esc(b)}</span></div>`;
   const init = (n) => { const w = tidy(n).split(' '); return esc((w[0][0] || '') + ((w[1] || '')[0] || '')); };
   const rowsH = (rows) => { const h = rows.map((r) => `<div>${who(r.uuid, r.name)}<span>${r.t}</span></div>`);
@@ -2988,8 +3005,8 @@
     for (let s = lo, i = 2; s <= hi; s++, i++) {
       const a = main(M.teams, s), b = main(xt, s), same = a.find((x) => b.some((y) => y.key === x.key));
       const n = games.filter((g) => g.any === s).length, at = (r) => `style="grid-column:${i};grid-row:${r}"`;
-      const cell = (l, r) => `<div ${at(r)} class="${l.length ? n ? 'v' : '' : 'e'}" title="${esc(l.map((t) => t.T.n).join(' · '))}">${l.length ? `<span>${esc(l[0].T.n)}</span>` : ''}</div>`;
-      h += `<small ${at(1)}>${seasonLabel(s)}</small>` + (same ? `<div ${at('2 / 5')} class="j" title="${esc(same.T.n)}"><span>${esc(same.T.n)}</span></div>`
+      const cell = (l, r) => `<div ${at(r)} class="${l.length ? n ? 'v' : '' : 'e'}" title="${esc(l.map((t) => t.T.n).join(' · '))}">${l.length ? `<span>${teamH(s, l[0].key, l[0].T)}</span>` : ''}</div>`;
+      h += `<small ${at(1)}>${seasonLabel(s)}</small>` + (same ? `<div ${at('2 / 5')} class="j" title="${esc(same.T.n)}"><span>${teamH(s, same.key, same.T)}</span></div>`
         : cell(a, 2) + (n ? `<em ${at(3)}>${n} ${n > 1 ? 'cops' : 'cop'} rivals</em>` : '') + cell(b, 4));
     }
     return `<div class="bq-cpw"><div class="bq-cp" style="grid-template-columns:auto repeat(${hi - lo + 1},minmax(92px,1fr))"><b style="grid-row:2">Tu</b><b style="grid-row:4">${esc(firstN(F.name))}</b>${h}</div></div>
@@ -3016,8 +3033,8 @@
         .map((g) => ({ ...g, a: at(X, g.A[0], g.date, g.us, g.them), b: at(u, g.B[0], g.date, g.them, g.us) }))
         .filter((g) => g.a !== undefined && g.b !== undefined).map((g) => ({ ...g, sure: !!(g.a && g.b) })).sort((a, b) => (a.date < b.date ? -1 : 1));
     };
+    const tH = (t) => teamH(t.S.any, t.key, t.T);
     const isMine = (any, key) => M.keys.has(tkey(any, key));
-    const teamN = (any, key) => LIB.s.get(any).equips[key].n;
 
     // --- Companyes d'ara i la teva gent, a l'altra banda de la pista o al mateix equip, sense tu ---
     const rivalRows = [];
@@ -3036,11 +3053,11 @@
       const pts = g.sure ? ` ${x} va fer ${count(g.a[2], 'punt', 'punts')} i ${n}, ${g.b[2]}.` : '';
       if (rivalRows.length === 1) add(95, 'rival', inTeam ? `${x} i ${n} havien estat rivals` : `${n}, del teu equip ${AR}, ja s'havia trobat ${x} en contra`,
         `${times}${age ? `, a ${age}` : ''}${withMe ? ', i tu eres al costat ' + deN(x) : ''}.${pts || (g.sure ? '' : ' Hi consten els seus equips; no se sap segur si totes dues persones van jugar.')}${inTeam ? ` ${M.any === CURRENT ? 'Ara' : 'Després'} comparteixen equip amb tu.` : ''}`,
-        scoreH(g.A[1].n, g.us, g.them, g.B[1].n, g.date), vsLink(r.uuid));
+        scoreH(teamH(g.any, ...g.A), g.us, g.them, teamH(g.any, ...g.B), g.date), vsLink(r.uuid));
       else {
         const sure = rivalRows.every((y) => y.sure);
         add(95, 'rival', inTeam ? `${x} havia tingut en contra ${rivalRows.length} companyes de l'equip ${AR}` : `${rivalRows.length} companyes teves ${AR} ja s'havien trobat ${x} en contra`,
-          `La primera va ser ${n}, el ${fmtDate(g.date)}${age ? `, a ${age}` : ''}: ${esc(g.A[1].n)} ${g.us} – ${g.them} ${esc(g.B[1].n)}.${pts}${sure ? '' : ' On hi ha ≈ només se sap que els seus equips van jugar en contra.'}`,
+          `La primera va ser ${n}, el ${fmtDate(g.date)}${age ? `, a ${age}` : ''}: ${teamH(g.any, ...g.A)} ${g.us} – ${g.them} ${teamH(g.any, ...g.B)}.${pts}${sure ? '' : ' On hi ha ≈ només se sap que els seus equips van jugar en contra.'}`,
           rowsH(rivalRows.map((y) => ({ ...y, t: `${y.sure ? '' : '≈ '}${count(y.gs.length, 'partit', 'partits')} · ${spanS(y.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(y.uuid)}">veure</a>` }))));
       }
     }
@@ -3055,15 +3072,15 @@
       const r = mateRows[0], p = r.parts[0], n = nm(r.name), since = (M.mates.get(r.uuid) || {}).since, gap = since - p.any, age = whenAge(p.any, p.key);
       const before = gap > 0 ? `, ${gap > 1 ? gap + ' temporades' : 'una temporada'} abans que tu compartissis equip amb ${n}` : '';
       if (mateRows.length === 1) add(92, 'junts', inTeam ? `${x} i ${n} ja es coneixien d'abans` : `${n}, del teu equip ${AR}, ja ha jugat amb ${x}`,
-        `Van compartir equip sense tu: ${esc(teamN(p.any, p.key))}, ${spanS(r.parts.map((q) => q.any))}${age ? ` (${age})` : ''}${before}. Van fer uns ${r.n} partits en el mateix equip.`,
-        `<div class="bq-cn">${[[X, F.name], [r.uuid, r.name]].map(([u, q]) => `<a href="#" data-mate="${esc(u)}"><i>${init(q)}</i>${esc(firstN(q))}</a>`).join(`<span>${esc(teamN(p.any, p.key))}<small>${seasonLabel(p.any)}</small></span>`)}</div>`);
+        `Van compartir equip sense tu: ${partsH(r.parts)}${age ? ` (${age})` : ''}${before}. Van fer uns ${r.n} partits en el mateix equip.`,
+        `<div class="bq-cn">${[[X, F.name], [r.uuid, r.name]].map(([u, q]) => `<a href="#" data-mate="${esc(u)}"><i>${init(q)}</i>${esc(firstN(q))}</a>`).join(`<span>${keyH(p)}<small>${seasonLabel(p.any)}</small></span>`)}</div>`);
       else add(92, 'junts', inTeam ? `${x} ja havia jugat amb ${mateRows.length} de l'equip ${AR}` : `${mateRows.length} companyes teves ${AR} ja han jugat amb ${x}`,
-        `Sempre sense tu. La primera va ser ${n}, a ${esc(teamN(p.any, p.key))}, el ${seasonLabel(p.any)}${age ? ` (${age})` : ''}${before}.`,
-        rowsH(mateRows.map((y) => ({ ...y, t: `${esc(teamN(y.parts[0].any, y.parts[0].key))} · ${spanS(y.parts.map((q) => q.any))}` }))));
+        `Sempre sense tu. La primera va ser ${n}, a ${keyH(p)}, el ${seasonLabel(p.any)}${age ? ` (${age})` : ''}${before}.`,
+        rowsH(mateRows.map((y) => ({ ...y, t: partsH(y.parts) }))));
     }
     const common = [...M.gent.values()].filter((m) => { const q = xm.get(m.uuid); return m.uuid !== X && q && q.parts.some((p) => !isMine(p.any, p.key) && estOf(p) >= 2); });
     if (!self && common.length) {
-      const list = common.map((m) => { const ps = xm.get(m.uuid).parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2); return { uuid: m.uuid, name: m.name, t: `amb ${esc(x)}: ${esc(teamN(ps[0].any, ps[0].key))}, ${spanS(ps.map((p) => p.any))}` }; });
+      const list = common.map((m) => { const ps = xm.get(m.uuid).parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2); return { uuid: m.uuid, name: m.name, t: `amb ${x}: ${partsH(ps)}` }; });
       add(48 + 6 * Math.min(5, common.length), 'gent', common.length === 1 ? `${x} i tu teniu ${nm(common[0].name)} en comú` : `${x} i tu teniu ${common.length} persones en comú`,
         `De les ${M.gent.size} persones amb qui més has jugat (a part de l'equip ${AR}), ${common.length === 1 ? 'una també ha' : common.length + ' també han'} compartit equip amb ${x}, en temporades o equips on tu no hi eres.`, rowsH(list));
     }
@@ -3076,15 +3093,15 @@
     const sure = games.length && games.every((g) => g.sure), firstG = games[0], used = new Set();
     if (games.length && together.length) {
       const j = together.find((t) => t.S.any > firstG.any), k = together.filter((t) => t.S.any < firstG.any).pop();
-      if (j) add(88, 'canvi', `Primer rivals, després del mateix equip`, `El ${seasonLabel(firstG.any)} ${sure ? 'jugàveu en contra' : 'els vostres equips jugaven en contra'} (${esc(firstG.B[1].n)} i ${esc(firstG.A[1].n)}). El ${seasonLabel(j.S.any)} ja compartíeu equip, a ${esc(j.T.n)}.`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
-      else if (k) add(84, 'canvi', `Del mateix equip a rivals`, `El ${seasonLabel(k.S.any)} compartíeu equip, a ${esc(k.T.n)}. El ${seasonLabel(firstG.any)} ja us trobàveu en contra.`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
+      if (j) add(88, 'canvi', `Primer rivals, després del mateix equip`, `El ${seasonLabel(firstG.any)} ${sure ? 'jugàveu en contra' : 'els vostres equips jugaven en contra'} (${teamH(firstG.any, ...firstG.B)} i ${teamH(firstG.any, ...firstG.A)}). El ${seasonLabel(j.S.any)} ja compartíeu equip, a ${teamH(j.S.any, j.key, j.T)}.`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
+      else if (k) add(84, 'canvi', `Del mateix equip a rivals`, `El ${seasonLabel(k.S.any)} compartíeu equip, a ${teamH(k.S.any, k.key, k.T)}. El ${seasonLabel(firstG.any)} ja us trobàveu en contra.`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
       if (j || k) used.add(firstG.date);
     }
     if (games.length && !used.size && firstG.any < M.any) {
       const l = games[games.length - 1], age = whenAge(firstG.any, firstG.A[0]), y = M.any - firstG.any;
       used.add(firstG.date);
       add(62 + 3 * Math.min(6, y), 'primer', `El primer cop ${sure ? 'que us vau enfrontar' : 'que els vostres equips es van enfrontar'} va ser fa ${y > 1 ? y + ' temporades' : 'una temporada'}`,
-        `Tu jugaves a ${esc(firstG.B[1].n)} i ${x}, a ${esc(firstG.A[1].n)}${age ? ` (${age})` : ''}. ${firstG.them > firstG.us ? 'Va guanyar el teu equip.' : firstG.them < firstG.us ? `Va guanyar l'equip ${deN(x)}.` : ''}${l !== firstG ? ` L'últim cop va ser el ${fmtDate(l.date)}.` : ''}`, scoreH(firstG.B[1].n, firstG.them, firstG.us, firstG.A[1].n, firstG.date), vsLink(M.uuid));
+        `Tu jugaves a ${teamH(firstG.any, ...firstG.B)} i ${x}, a ${teamH(firstG.any, ...firstG.A)}${age ? ` (${age})` : ''}. ${firstG.them > firstG.us ? 'Va guanyar el teu equip.' : firstG.them < firstG.us ? `Va guanyar l'equip ${deN(x)}.` : ''}${l !== firstG ? ` L'últim cop va ser el ${fmtDate(l.date)}.` : ''}`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
     }
     if (games.length > 1) {
       const w = games.filter((g) => g.them > g.us).length, l = games.filter((g) => g.them < g.us).length, n = games.length;
@@ -3092,7 +3109,7 @@
       add((all ? 82 : 56) + Math.min(8, n), 'balanc', w === n && all ? `Sempre has guanyat contra ${x}` : l === n && all ? `Encara no has guanyat mai contra ${x}` : w > l ? `Contra ${x}, el balanç és teu` : w < l ? `Contra ${x}, el balanç és seu` : `Entre tu i ${x}, empat`,
         `${sure ? `Heu jugat en contra ${n} vegades` : `Els vostres equips s'han enfrontat ${n} vegades`}: ${w} ${w === 1 ? 'victòria' : 'victòries'} del teu equip i ${l} del seu.${sure ? ` En punts, tu ${games.reduce((s, g) => s + g.b[2], 0)} i ${x} ${games.reduce((s, g) => s + g.a[2], 0)}.` : ''}`, winsH(w, l, 'Tu', x), vsLink(M.uuid));
       const close = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(a.us - a.them) - Math.abs(b.us - b.them))[0], big = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them))[0];
-      const dif = (g) => Math.abs(g.us - g.them), res = (g) => scoreH(g.B[1].n, g.them, g.us, g.A[1].n, g.date), won = (g) => (g.them > g.us ? 'el teu equip' : `l'equip ${deN(x)}`);
+      const dif = (g) => Math.abs(g.us - g.them), res = (g) => scoreH(teamH(g.any, ...g.B), g.them, g.us, teamH(g.any, ...g.A), g.date), won = (g) => (g.them > g.us ? 'el teu equip' : `l'equip ${deN(x)}`);
       if (close && dif(close) <= 3) { used.add(close.date); add(dif(close) <= 1 ? 76 : 66, 'ajustat', dif(close) ? `Un partit entre vosaltres es va decidir per ${dif(close)} ${dif(close) > 1 ? 'punts' : 'punt'}` : 'Vau acabar un partit empatats', `És el més ajustat dels ${n} que han jugat els vostres equips.${dif(close) ? ` Se'l va endur ${won(close)}.` : ''}`, res(close), vsLink(M.uuid)); }
       if (big && dif(big) >= 25 && !used.has(big.date)) { used.add(big.date); add(dif(big) >= 40 ? 72 : 58, 'pallissa', `La pallissa més gran entre vosaltres: ${dif(big)} punts`, `Va guanyar ${won(big)}. És el més desigual dels ${n} partits entre els vostres equips.`, res(big), vsLink(M.uuid)); }
     }
@@ -3101,8 +3118,8 @@
       const b = [...sg].sort((p, q) => q.a[2] - p.a[2])[0], m = [...sg].sort((p, q) => q.b[2] - p.b[2])[0];
       const full = xt.every((t) => ev(X, t.key)), top = full ? Math.max(...xt.flatMap((t) => ev(X, t.key).map((e) => e[2]))) : Infinity;
       if (b.a[2] >= 8) add(b.a[2] >= top ? 97 : 64 + Math.min(18, b.a[2] / 2), 'punts', b.a[2] >= top ? `El rècord ${deN(x)} és contra tu: ${b.a[2]} punts` : `${x} et va fer ${b.a[2]} punts`,
-        `${b.a[2] >= top ? 'No hi consta cap altre partit seu amb més punts' : 'És el seu millor partit contra tu'}. Aquell dia tu en vas fer ${b.b[2]} i ${b.them > b.us ? 'vau guanyar vosaltres' : b.them < b.us ? 'va guanyar el seu equip' : 'vau empatar'}.`, scoreH(b.B[1].n, b.them, b.us, b.A[1].n, b.date), vsLink(M.uuid));
-      if (m.b[2] >= 8 && (m !== b || b.a[2] < 8)) add(63 + Math.min(15, m.b[2] / 2), 'punts2', `Contra ${x} vas arribar a fer ${m.b[2]} punts`, `És el teu millor partit dels que heu coincidit en contra. ${x} en va fer ${m.a[2]}.`, scoreH(m.B[1].n, m.them, m.us, m.A[1].n, m.date), vsLink(M.uuid));
+        `${b.a[2] >= top ? 'No hi consta cap altre partit seu amb més punts' : 'És el seu millor partit contra tu'}. Aquell dia tu en vas fer ${b.b[2]} i ${b.them > b.us ? 'vau guanyar vosaltres' : b.them < b.us ? 'va guanyar el seu equip' : 'vau empatar'}.`, scoreH(teamH(b.any, ...b.B), b.them, b.us, teamH(b.any, ...b.A), b.date), vsLink(M.uuid));
+      if (m.b[2] >= 8 && (m !== b || b.a[2] < 8)) add(63 + Math.min(15, m.b[2] / 2), 'punts2', `Contra ${x} vas arribar a fer ${m.b[2]} punts`, `És el teu millor partit dels que heu coincidit en contra. ${x} en va fer ${m.a[2]}.`, scoreH(teamH(m.any, ...m.B), m.them, m.us, teamH(m.any, ...m.A), m.date), vsLink(M.uuid));
     }
     if (together.length) {
       const tg = together.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = tg.filter(({ g }) => g[2] > g[3]).length, l = tg.filter(({ g }) => g[2] < g[3]).length;
@@ -3111,10 +3128,10 @@
       if (tg.length > 4 && est > 2) add(54 + (w / tg.length >= 0.75 || w / tg.length <= 0.25 ? 16 : 0), 'junts2', w / tg.length >= 0.75 ? `Al mateix equip, gairebé sempre guanyeu` : w / tg.length <= 0.25 ? `Al mateix equip us costa guanyar` : `${ss.length > 1 ? ss.length + ' temporades' : 'Una temporada'} al mateix equip`,
         `Amb tu i ${x} a la plantilla (${spanS(ss)}), l'equip ha guanyat ${w} de ${tg.length} partits. Heu jugat ${exact ? '' : 'uns '}${est} partits al mateix equip.`, winsH(w, l, 'Victòries', 'Derrotes'));
       const back = ss.find((s, i) => i && s - ss[i - 1] > 1);
-      if (back) add(83, 'retrobat', `Us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[ss.indexOf(back) - 1])}, cadascú va fer el seu camí i el ${seasonLabel(back)} vau tornar a coincidir, a ${esc(together.find((t) => t.S.any === back).T.n)}.`);
+      if (back) add(83, 'retrobat', `Us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[ss.indexOf(back) - 1])}, cadascú va fer el seu camí i el ${seasonLabel(back)} vau tornar a coincidir, a ${tH(together.find((t) => t.S.any === back))}.`);
       let best = null;
       for (const t of together) { const A = ev(X, t.key), B = ev(M.uuid, t.key); if (A && B) for (const a of A) { const b = B.find((e) => gameId(e) === gameId(a)); if (b && a[2] >= 6 && b[2] >= 6 && (!best || a[2] + b[2] > best.a[2] + best.b[2])) best = { a, b, t }; } }
-      if (best) add(68 + Math.min(12, (best.a[2] + best.b[2]) / 4), 'dia', `El vostre millor dia: ${best.a[2] + best.b[2]} punts entre tu i ${x}`, `Tu en vas fer ${best.b[2]} i ${x}, ${best.a[2]}, amb ${esc(best.t.T.n)}.`, best.a[12] != null ? scoreH(best.t.T.n, best.a[12], best.a[13], best.a[1], String(best.a[0]).slice(0, 10)) : '');
+      if (best) add(68 + Math.min(12, (best.a[2] + best.b[2]) / 4), 'dia', `El vostre millor dia: ${best.a[2] + best.b[2]} punts entre tu i ${x}`, `Tu en vas fer ${best.b[2]} i ${x}, ${best.a[2]}, amb ${tH(best.t)}.`, best.a[12] != null ? scoreH(tH(best.t), best.a[12], best.a[13], oppH(best.t.S.any, best.a[1], day(best.a), best.a[12], best.a[13]), day(best.a)) : '');
     }
 
     // --- Quasi companyes i qui us connecta ---
@@ -3124,14 +3141,14 @@
       const c = [...cl.values()].sort((a, b) => b.x.size + b.m.size - a.x.size - a.m.size)[0];
       if (c) {
         const both = [...c.m.keys()].filter((s) => c.x.has(s)), xs = [...c.x.keys()], ms = [...c.m.keys()];
-        if (both.length) { const s = Math.max(...both); add(78, 'club', `Vau ser al mateix club a la vegada, però mai al mateix equip`, `A ${esc(c.name)}, ${elS(both)}: tu a ${esc(c.m.get(s).T.n)} i ${x} a ${esc(c.x.get(s).T.n)}.`); }
+        if (both.length) { const s = Math.max(...both); add(78, 'club', `Vau ser al mateix club a la vegada, però mai al mateix equip`, `A ${esc(c.name)}, ${elS(both)}: tu a ${tH(c.m.get(s))} i ${x} a ${tH(c.x.get(s))}.`); }
         else { const g = Math.max(Math.min(...ms) - Math.max(...xs), Math.min(...xs) - Math.max(...ms)); add(80, 'club', g > 2 ? `Teniu un club en comú: ${esc(c.name)}` : `Per poc no vau coincidir a ${esc(c.name)}`, `${x} hi va ser ${elS(xs)} i tu, ${elS(ms)}. No hi vau arribar a coincidir.`); }
       }
     }
     if (!self && !together.length && !games.length) {
       const c = chainTo(M, xm);
       if (c) {
-        const T = (p) => `<span>${esc(teamN(p.any, p.key))}<small>${seasonLabel(p.any)}</small></span>`, dot = (u, n, t) => `<a href="#" data-mate="${esc(u)}"><i>${init(n)}</i>${esc(t || firstN(n))}</a>`;
+        const T = (p) => `<span>${keyH(p)}<small>${seasonLabel(p.any)}</small></span>`, dot = (u, n, t) => `<a href="#" data-mate="${esc(u)}"><i>${init(n)}</i>${esc(t || firstN(n))}</a>`;
         const h = `<div class="bq-cn">${dot(M.uuid, M.name, 'Tu')}${T(c[0].from)}${c.map((s) => dot(s.m.uuid, s.m.name) + T(s.to)).join('')}${dot(X, F.name)}</div>`;
         add(74, 'cadena', c.length === 1 ? `${nm(c[0].m.name)} us connecta` : `Us separen dues persones`,
           c.length === 1 ? `No heu coincidit mai, ni a favor ni en contra, però ${esc(tidy(c[0].m.name))} ha compartit equip amb tu i també amb ${x}.` : `No heu coincidit mai, però pots arribar a ${x} a través ${deN(esc(tidy(c[0].m.name)))} i ${esc(tidy(c[1].m.name))}: cada parella ha compartit equip.`, h);
@@ -3140,7 +3157,7 @@
 
     // --- Partits concrets amb la gent del teu equip ---
     const duel = rivalRows.filter((r) => r.best && r.best.a[2] >= 8 && r.best.b[2] >= 8 && r.best.a[2] + r.best.b[2] >= 20).sort((a, b) => b.best.a[2] + b.best.b[2] - a.best.a[2] - a.best.b[2])[0];
-    if (duel) add(77, 'duel', `Duel: ${x} ${duel.best.a[2]}, ${nm(duel.name)} ${duel.best.b[2]}`, `És el partit en contra en què més punts van sumar entre ${x} i ${nm(duel.name)}.`, scoreH(duel.best.A[1].n, duel.best.us, duel.best.them, duel.best.B[1].n, duel.best.date), vsLink(duel.uuid));
+    if (duel) add(77, 'duel', `Duel: ${x} ${duel.best.a[2]}, ${nm(duel.name)} ${duel.best.b[2]}`, `És el partit en contra en què més punts van sumar entre ${x} i ${nm(duel.name)}.`, scoreH(teamH(duel.best.any, ...duel.best.A), duel.best.us, duel.best.them, teamH(duel.best.any, ...duel.best.B), duel.best.date), vsLink(duel.uuid));
     const xev = xt.map((t) => [t, ev(X, t.key)]);
     if (xev.every(([, l]) => l)) {
       const top = xev.flatMap(([t, l]) => l.map((e) => ({ t, e }))).sort((a, b) => b.e[2] - a.e[2])[0];
@@ -3151,15 +3168,15 @@
           const [u, n, g] = known.find(([, , q]) => q.sure) || known[0];
           want(g.any, u, g.B[0]);
           add(86, 'record', self ? `El teu rècord, ${top.e[2]} punts, va ser contra l'equip ${deN(nm(n))}` : `El rècord ${deN(x)}, ${top.e[2]} punts, va ser contra ${g.sure ? '' : "l'equip "}${g.sure ? nm(n) : deN(nm(n))}`,
-            `${who(u, n)} ${M.team.has(u) ? `és del teu equip ${AR}` : 'és de les persones amb qui més has jugat'}${g.sure ? ` i aquell dia va fer ${count(g.b[2], 'punt', 'punts')}` : ' i era a la plantilla rival'}.`, scoreH(g.A[1].n, g.us, g.them, g.B[1].n, g.date), vsLink(u));
-        } else if (self) add(60, 'record', `El teu rècord: ${top.e[2]} punts`, `El vas fer amb ${esc(top.t.T.n)}, contra ${esc(top.e[1])}.`, top.e[12] != null ? scoreH(top.t.T.n, top.e[12], top.e[13], top.e[1], d) : '');
+            `${who(u, n)} ${M.team.has(u) ? `és del teu equip ${AR}` : 'és de les persones amb qui més has jugat'}${g.sure ? ` i aquell dia va fer ${count(g.b[2], 'punt', 'punts')}` : ' i era a la plantilla rival'}.`, scoreH(teamH(g.any, ...g.A), g.us, g.them, teamH(g.any, ...g.B), g.date), vsLink(u));
+        } else if (self) add(60, 'record', `El teu rècord: ${top.e[2]} punts`, `El vas fer amb ${tH(top.t)}, contra ${oppH(top.t.S.any, top.e[1], d, top.e[12], top.e[13])}.`, top.e[12] != null ? scoreH(tH(top.t), top.e[12], top.e[13], oppH(top.t.S.any, top.e[1], d, top.e[12], top.e[13]), d) : '');
       }
     }
 
     // --- La teva pròpia fitxa: tu i el teu equip ---
     if (self) {
       const rs = [...M.team].map(([u, name]) => ({ uuid: u, name, gs: gamesVs(u) })).filter((r) => r.gs.length).sort((a, b) => (a.gs[0].date < b.gs[0].date ? -1 : 1));
-      if (rs.length) { const g = rs[0].gs[0]; add(95, 'rival', rs.length > 1 ? `${rs.length} companyes teves ${AR} havien estat rivals teves` : `${nm(rs[0].name)} havia estat rival teva`, `La primera, ${nm(rs[0].name)}, el ${fmtDate(g.date)}: ${esc(g.A[1].n)} ${g.us} – ${g.them} ${esc(g.B[1].n)}. El recompte és de partits entre els vostres equips.`,
+      if (rs.length) { const g = rs[0].gs[0]; add(95, 'rival', rs.length > 1 ? `${rs.length} companyes teves ${AR} havien estat rivals teves` : `${nm(rs[0].name)} havia estat rival teva`, `La primera, ${nm(rs[0].name)}, el ${fmtDate(g.date)}: ${teamH(g.any, ...g.A)} ${g.us} – ${g.them} ${teamH(g.any, ...g.B)}. El recompte és de partits entre els vostres equips.`,
         rowsH(rs.map((r) => ({ ...r, t: `${count(r.gs.length, 'partit', 'partits')} · ${spanS(r.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(r.uuid)}">veure</a>` })))); }
       const old = [...M.team.keys()].map((u) => M.mates.get(u)).filter((m) => m && m.since < M.any).sort((a, b) => a.since - b.since || b.est - a.est);
       if (old.length) add(80, 'antiga', `${nm(old[0].name)} és qui fa més temps que tens al costat`, `Vau compartir equip per primer cop el ${seasonLabel(old[0].since)}. De l'equip ${AR}, ja havies jugat abans amb ${old.length} de ${M.team.size}.`, rowsH(old.map((m) => ({ uuid: m.uuid, name: m.name, t: `des del ${seasonLabel(m.since)} · uns ${Math.round(m.est)} partits` }))));
@@ -3168,11 +3185,11 @@
       for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
         if (isMine(S.any, key) || (key.includes('|') && T.uu && S.equips[T.uu])) continue;
         const l = T.p.filter((p) => M.team.has(p[1]) && p[2] > 0);
-        if (l.length > 1 && S.any < M.any && (!pre || l.length > pre.l.length || (l.length === pre.l.length && S.any < pre.any))) pre = { l, any: S.any, T };
+        if (l.length > 1 && S.any < M.any && (!pre || l.length > pre.l.length || (l.length === pre.l.length && S.any < pre.any))) pre = { l, any: S.any, key, T };
       }
-      if (pre) add(87, 'abans', `${pre.l.length} companyes teves ja jugaven al mateix equip sense tu`, `Era ${esc(pre.T.n)}, el ${seasonLabel(pre.any)}: ${listCa(pre.l.map((p) => who(p[1], p[0])))}.`);
+      if (pre) add(87, 'abans', `${pre.l.length} companyes teves ja jugaven al mateix equip sense tu`, `Era ${teamH(pre.any, pre.key, pre.T)}, el ${seasonLabel(pre.any)}: ${listCa(pre.l.map((p) => who(p[1], p[0])))}.`);
       const tg = M.teams.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = [...tg].sort((a, b) => b.g[2] - b.g[3] - a.g[2] + a.g[3])[0];
-      if (w && w.g[2] - w.g[3] >= 20) add(58, 'pallissa', `La victòria més gran d'un equip teu: ${w.g[2] - w.g[3]} punts`, `Amb ${esc(w.t.T.n)}, el ${seasonLabel(w.t.S.any)}.`, scoreH(w.t.T.n, w.g[2], w.g[3], w.g[1], day(w.g)));
+      if (w && w.g[2] - w.g[3] >= 20) add(58, 'pallissa', `La victòria més gran d'un equip teu: ${w.g[2] - w.g[3]} punts`, `Amb ${tH(w.t)}, el ${seasonLabel(w.t.S.any)}.`, scoreH(tH(w.t), w.g[2], w.g[3], oppH(w.t.S.any, w.g[1], day(w.g), w.g[2], w.g[3]), day(w.g)));
     }
     for (const t of xt) if (ptKey(X, t.key)) ask.delete(X + '|' + t.key);
     const head = !self && (games.length || together.length) ? pathsH(M, F, xt, games) : '';

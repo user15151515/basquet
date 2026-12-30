@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.0
+// @version      2.9.1
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2068,8 +2068,8 @@
 
   // =====================================================================
   //  EL CERCADOR
-  //  go(o) pinta uns resultats. o.view: 'search' (o.type: '' tot, 'p' jugador/a, 'e' equip), 'club' o 'team'
-  //  (un equip concret). Sense o.remote només es mira la còpia local, sense cap petició a la Fede.
+  //  go(o) pinta uns resultats. o.view: 'search' (o.type: '' tot, 'p' jugador/a, 'e' equip), 'person' (una persona, temporada a
+  //  temporada), 'club' o 'team' (un equip concret). Sense o.remote només es mira la còpia local, sense cap petició a la Fede.
   // =====================================================================
   const OLD = [...document.querySelectorAll('#temporada option')].map((o) => parseInt(o.value, 10)).filter((v) => v > 1900 && v < FIRST_STATS_SEASON).sort((a, b) => b - a);
   const ui = document.createElement('div');
@@ -2273,9 +2273,8 @@
     const k = el.dataset.k, id = el.dataset.id;
     if (k === 'all') return enter();
     closeSug();
-    if (k === 'p') return openPerson(id);
     const x = IX[k].find((y) => y.k === id);
-    go(k === 'c' ? { view: 'club', key: id, label: x.label } : { view: 'team', key: id, label: x.label });
+    go(k === 'p' ? { view: 'person', key: id, label: x.label } : k === 'c' ? { view: 'club', key: id, label: x.label } : { view: 'team', key: id, label: x.label });
   }
   qIn.addEventListener('input', suggest);
   qIn.addEventListener('focus', () => { index(); });
@@ -2312,7 +2311,7 @@
       f.sayTo = (h) => { if (job === J) setStatus(h); };
       if (o.view === 'club') return f.old ? f.sayTo(NO_OLD) : searchClub(f, o);
       if (o.view === 'team' || type === 'e') return searchTeams(f, o);
-      if (type === 'p') return f.old ? f.sayTo(NO_OLD) : searchPlayers(f, o);
+      if (o.view === 'person' || type === 'p') return f.old ? f.sayTo(NO_OLD) : searchPlayers(f, o);
       // Tot: les tres menes alhora, en local
       await index();
       if (job !== J) return;
@@ -2335,6 +2334,7 @@
     if (!missing.length && !(upTo && Date.now() - upTo > WEEK)) return '';
     const a = (k, t) => `<a href="#" data-global="${k}">${t}</a>`;
     if (last.view === 'club') return ' ' + a('c', 'Cerca-ho a la Fede');
+    if (last.view === 'person') return ' ' + a('p', 'Cerca-ho a la Fede');
     if (last.view === 'team' || type) return ' ' + a(last.view === 'team' ? 'e' : type, 'Cerca-ho a la Fede');
     return ` Cerca-ho a la Fede: ${a('p', 'jugador/a')} · ${a('c', 'club')} · ${a('e', 'equip')}`;
   };
@@ -2379,7 +2379,8 @@
   });
   function renderPlayers() {
     const sec = $('bqs-p'), hits = PL.hits;
-    if (!last || last.view !== 'search' || (type && type !== 'p')) return;
+    const one = last && last.view === 'person';
+    if (!last || !(one || (last.view === 'search' && (!type || type === 'p')))) return;
     // Persones diferents (per uuid), amb el seu equip més recent per distingir-les
     const byPerson = new Map();
     for (const h of hits.values()) { const p = byPerson.get(h.uuid); if (!p || h.season > p.season) byPerson.set(h.uuid, h); }
@@ -2390,7 +2391,7 @@
     const list = [...hits.values()].filter((p) => !PL.off.has(p.uuid) && p.pj >= min)
       .sort((a, b) => b.season - a.season || a.name.localeCompare(b.name));
     sec.hidden = !hits.size;
-    sec.querySelector('h3 small').textContent = num(byPerson.size);
+    sec.querySelector('h3').innerHTML = one ? `${esc(last.label)} <button type="button" class="bq-chip" data-fitxa="${esc(last.key)}" style="margin-left:8px;font-weight:400">Fitxa</button>` : `Jugadors/es <small>${num(byPerson.size)}</small>`;
     sec.querySelector('tbody').innerHTML = list.slice(0, cap.p).map((p) => `<tr>
       <td style="white-space:nowrap">${seasonLabel(p.season)}</td>
       <td>${nameCell(p.season, p.uuid, p.name, p.teamId)}</td>
@@ -2410,7 +2411,7 @@
     let painted = Date.now(), later = 0;
     const st = await scanGroups(f, (g, d) => {
       for (const [name, uuid, teamId, pj, pts, min] of d.p) {
-        if (!hit(normC(name), o.tokens)) continue;
+        if (o.key ? uuid !== o.key : !hit(normC(name), o.tokens)) continue;
         const [teamName, club] = d.teams[teamId] || ['', ''];
         if (f.club.length && !matches(normC(teamName + ' ' + club), f.club)) continue;
         const key = `${g.season}|${uuid}|${teamId}`;

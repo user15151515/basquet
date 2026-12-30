@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.7.0
+// @version      2.7.1
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": cercador de grup, de jugador/a (amb fitxa) i de club. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -1125,7 +1125,8 @@
           }
           return j && j.result === 'OK' ? j.messageData : null;
         }
-      } catch (e) { /* torna-hi */ }
+        NET.why = r.status;
+      } catch (e) { NET.why = 'sense resposta'; }
       NET.fail++;
       await sleep(700 * (i + 1));
     }
@@ -1596,14 +1597,35 @@
     } catch (e) { if (e instanceof TokenError) throw e; return false; }
   }
 
+  // La federació dona error 500 en alguns grups (3x3 antics): el seu servidor no els sap obrir.
+  // L'última opció és la pàgina del grup; si tampoc hi ha equips, no hi ha res per baixar.
+  async function brokenGroup(g) {
+    const r = await fetchT(g.u, { credentials: 'same-origin' });
+    const html = await r.text();
+    if (/recaptcha\/verifica-v2|Verificaci[oó] de seguretat/i.test(html) || r.status === 403 || r.status === 429) throw new CaptchaError(g.u);
+    if (!r.ok && r.status !== 500 && r.status !== 404) throw new Error('web ' + r.status);
+    const teams = new Map();
+    if (r.ok) new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href*="/equip/"]').forEach((a) => {
+      const name = a.textContent.replace(/\s+/g, ' ').trim(), uu = (a.getAttribute('href').match(/estadistica\/equip\/([0-9a-f-]{36})/i) || [])[1];
+      if (name && (uu || !teams.has(name))) teams.set(name, uu || null);
+    });
+    return { group: {}, page: [...teams] };
+  }
+
   // Baixa un grup. since: les dades d'equip anteriors a aquesta data es tornen a demanar.
   // Retorna false si encara no es pot saber si el grup és buit (es repassa al final).
   async function libGroup(season, id, since) {
     const S = libS(season), g = S.grups[id], t0 = Date.now();
     let asOf = t0;   // data de la dada més antiga que s'ha aprofitat
-    const md = await esbGet(`FCBQWeb/resultats/${id}`);
+    let md;
+    try { md = await esbGet(`FCBQWeb/resultats/${id}`); }
+    catch (e) {
+      // Només si ja havia fallat abans, és un error del servidor i la resta de la federació respon
+      if (!g.err || !(NET.why >= 500) || LIB.stop || !(await fedAlive())) throw e;
+      md = await brokenGroup(g);
+    }
     const done = (o) => {
-      Object.assign(g, { part: undefined, err: undefined }, o, { t: asOf });
+      Object.assign(g, { part: undefined, err: undefined, x: undefined }, o, { t: asOf });
       const eq = {}; for (const k of g.e || []) if (S.equips[k]) eq[k] = S.equips[k];
       LIB.dirty.add(season);
       return idb.set(`lj:${season}:${id}`, { g, eq, prova: S.prova }).catch(() => {}).then(() => true);   // diari: si es tanca de cop, no es perd
@@ -1623,6 +1645,7 @@
     };
     [md.restCurrentRound, md.restNextRound].forEach((r) => r && Object.values(r).forEach((n) => typeof n === 'string' && addName(n)));
     (md.standing || []).forEach((s) => addName(s.teamName));
+    (md.page || []).forEach(([name, uu]) => addName(name, uu));
     Object.values(md.rounds || {}).forEach((r) => Object.values(r.matches || {}).forEach((m) => { addName(m.nameLocalTeam); addName(m.nameVisitorTeam); }));
 
     // La federació diu si el grup té estadístiques públiques de jugadors. Quan diu que no, es comprova
@@ -1675,7 +1698,7 @@
           const r = parseRoster(ts, c.uuid, c.name);
           put(c.uuid, { n: r.team[0], c: r.team[1], uu: c.uuid, p: r.p.map((x) => [x[0], x[1], x[3], x[4], x[5]]), g: r.games, t: t0 });
           players += r.p.length;
-          if (r.p.length) { LIB.good = c.uuid; LIB.goodG = id; doubt = false; if (sample) { S.prova[cat] = 2; return libGroup(season, id, since); } }
+          if (r.p.length) { LIB.good = c.uuid; if (!md.page) LIB.goodG = id; doubt = false; if (sample) { S.prova[cat] = 2; return libGroup(season, id, since); } }
           continue;
         }
         if (info.code !== 404) doubt = true;
@@ -1700,7 +1723,7 @@
       if (r.rows.length && r.total !== Infinity && r.seen < r.total) part = [r.seen, r.total];
     }
     const haveN = new Set(e.map((k) => norm(S.equips[k].n)));
-    return done({ st: players ? 'ok' : 'no', e, n: missing.map((c) => c.name).filter((n) => !haveN.has(norm(n))), part });
+    return done({ st: players ? 'ok' : 'no', x: md.page && !players ? 1 : undefined, e, n: missing.map((c) => c.name).filter((n) => !haveN.has(norm(n))), part });
   }
 
   // Baixa el que falta, temporada a temporada. Es pot parar i continuar en qualsevol moment.
@@ -1847,7 +1870,7 @@
     const start = isComplete(S) || (LIB.on && LIB.cur === S.any) ? '' : `<a href="#" data-first="${S.any}">Descarrega aquesta</a>`;
     if (!S.llista) return `<div class="d">${start}</div>`;
     const gs = Object.entries(S.grups), pend = pendingOf(S).map((id) => S.grups[id]);
-    const ok = gs.filter(([, g]) => g.st === 'ok').length, no = gs.filter(([, g]) => g.st === 'no');
+    const ok = gs.filter(([, g]) => g.st === 'ok').length, no = gs.filter(([, g]) => g.st === 'no' && !g.x), broken = gs.filter(([, g]) => g.x);
     const li = (g, x = '') => `<li>${esc(g.k[0][3])} · ${link(g.u, g.l)}${x}</li>`;
     const block = (id, title, rows) => (rows.length ? `<details class="bq-more" data-b="${S.any}${id}"${LIB.open.has(S.any + id) ? ' open' : ''}><summary>${title}</summary><ul>${LIB.open.has(S.any + id) ? rows.join('') : ''}</ul></details>` : '');
     const teams = gs.filter(([, g]) => g.st === 'ok' && ((g.n && g.n.length) || g.part));
@@ -1855,6 +1878,7 @@
       ${S.llista.ok ? '' : '<br>La llista de grups encara no és completa.'}
       ${block('p', `${num(pend.length)} pendents`, pend.map((g) => li(g, g.err ? ` · la Fede falla (${esc(g.err)})` : '')))}
       ${block('n', `${num(no.length)} sense estadístiques a la Fede`, no.map(([, g]) => li(g)))}
+      ${block('x', `${num(broken.length)} que la Fede no pot obrir`, broken.map(([, g]) => li(g)))}
       ${block('t', `${num(teams.length)} amb algun equip sense dades`, teams.map(([, g]) => li(g, `: ${esc([...(g.n || []), ...(g.part ? [`${g.part[0]} de ${g.part[1]} jugadors al rànquing`] : [])].join(', '))}`)))}
       ${start}</div>`;
   }

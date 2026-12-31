@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.4
+// @version      2.10.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/

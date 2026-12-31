@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.4
+// @version      2.10.0
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -2550,58 +2550,84 @@
 
   const fitxaCss = document.createElement('style');
   fitxaCss.textContent = `
-    #bq-modal{position:fixed;inset:0;background:rgba(10,30,50,.55);z-index:99999;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
-    #bq-modal .bq-sheet{background:#fff;border-radius:16px;max-width:1000px;width:100%;padding:18px 20px;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
-    #bq-modal a{color:#1f4c78}
-    #bq-modal .form-control{background:#fff!important;color:#1b2f43!important;border:1px solid #d9e2ec!important;border-radius:8px}
-    #bq-modal h2{margin:0 0 2px;color:#1f4c78;font-size:22px}
-    #bq-modal h3{color:#1f4c78;font-size:15px;margin:20px 0 6px}
-    #bq-modal .bq-sub{color:#666;font-size:12px}
-    #bq-modal .bq-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:14px 0 4px}
-    #bq-modal .bq-kpi{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px 4px;text-align:center}
-    #bq-modal .bq-kpi b{display:block;font-size:20px;color:#1f4c78;line-height:1.2}
-    #bq-modal .bq-kpi span{font-size:11px;color:#666}
+    #bq-modal{--n:#1f4c78;--l:#d9e2ec;--g:#6b7c8d;position:fixed;inset:0;background:rgba(10,30,50,.55);z-index:99999;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
+    #bq-modal .bq-sheet{background:#fff;border-radius:16px;max-width:1000px;width:100%;padding:22px 26px;font-size:14px;color:#33475b;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+    #bq-modal a{color:var(--n)}
+    #bq-modal h2{margin:0 0 2px;color:var(--n);font-size:22px;font-weight:700}
+    #bq-modal h3{color:var(--n);font-size:15px;font-weight:700;margin:28px 0 8px}
+    #bq-modal .bq-sub{color:var(--g);font-size:12px}
+    #bq-modal small{color:var(--g)}
+    #bq-modal .bq-err{color:#b00}
+    #bq-modal .bq-in{height:34px;margin:0;padding:0 14px;border:1.5px solid var(--l);border-radius:17px;background:#fff;color:#1b2f43;font:inherit;font-size:14px;outline:0}
+    #bq-modal .bq-in:focus{border-color:var(--n)}
+    #bq-modal select.bq-in{max-width:100%;font-size:13px}
+    #bq-modal .bq-min{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0;font-size:12px;font-weight:400;color:var(--g)}
+    #bq-modal .bq-min input{width:58px;height:28px;padding:0 6px 0 12px;font-size:13px}
+    #bq-modal .bq-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:18px 8px;margin:14px 0 4px}
+    #bq-modal .bq-kpi b{display:block;font-size:24px;color:var(--n);line-height:1.2}
+    #bq-modal .bq-kpi span{font-size:12px;color:var(--g)}
     #bq-modal table{width:100%;border-collapse:collapse;font-size:13px}
-    #bq-modal th{background:none;color:#6b7c8d;font-size:12px;padding:5px 6px;text-align:left;border-bottom:1.5px solid #d9e2ec}
-    #bq-modal td{padding:5px 6px;border-bottom:1px solid #ccd;vertical-align:top;background:#fff}
+    #bq-modal th{background:none;color:var(--g);font-size:12px;font-weight:600;padding:6px;text-align:left;border-bottom:1.5px solid var(--l)}
+    #bq-modal td{padding:7px 6px;border-bottom:1px solid #e8edf2;vertical-align:top;background:#fff}
+    #bq-modal td a{text-decoration:none}
+    #bq-modal td a:hover{text-decoration:underline}
     #bq-modal .num{text-align:right;white-space:nowrap}
-    #bq-modal .bq-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-    #bq-modal .bq-rec{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px 10px}
-    #bq-modal .bq-rec .v{font-size:24px;font-weight:700;color:#1f4c78;line-height:1.1}
-    #bq-modal .bq-rec .l{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.3px}
-    #bq-modal .bq-rec .d{font-size:12px;color:#555;margin-top:2px}
-    #bq-modal .bq-tabs{display:flex;gap:18px;margin:12px 0;border-bottom:1px solid #ccd}
-    #bq-modal .bq-tabs button{border:0;background:none;padding:6px 0;margin-bottom:-1px;color:#666;border-bottom:2px solid transparent;cursor:pointer}
-    #bq-modal .bq-tabs button.on{color:#1f4c78;font-weight:700;border-color:#1f4c78}
-    #bq-modal #bqx-q,#bq-modal #bqx-vq{width:100%;max-width:340px;margin-bottom:10px}
-    #bq-modal .bq-mate{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #dde4ee}
+    #bq-modal .bq-hide{width:22px;height:22px;margin:-2px 0;padding:0;vertical-align:top;border:0;border-radius:50%;background:none;color:#93a1af;font-size:12px;line-height:22px;cursor:pointer}
+    #bq-modal .bq-hide:hover{background:#eef3f8;color:var(--n)}
+    #bq-modal .bq-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px 16px}
+    #bq-modal .bq-rec .v{font-size:24px;font-weight:700;color:var(--n);line-height:1.2}
+    #bq-modal .bq-rec .l{font-size:12px;color:var(--g)}
+    #bq-modal .bq-rec .d{font-size:12px;margin-top:2px}
+    #bq-modal .bq-tabs{display:flex;gap:20px;margin:14px 0 16px;border-bottom:1px solid var(--l);overflow-x:auto;overflow-y:hidden}
+    #bq-modal .bq-tabs button{border:0;background:none;padding:6px 0;color:var(--g);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+    #bq-modal .bq-tabs button.on{color:var(--n);font-weight:700;border-color:var(--n)}
+    #bq-modal .bq-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
+    #bq-modal .bq-find .bq-in{flex:0 1 340px;min-width:0}
+    #bq-modal .bq-mate{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid #e8edf2}
     #bq-modal .bq-mate>*{flex:1;min-width:0}
-    #bq-modal .bq-mate a{color:#1f4c78;font-weight:600;text-decoration:none}
-    #bq-modal .bq-vg{background:#fff;border:1px solid #ccd;border-radius:6px;padding:10px 12px;margin-bottom:8px}
-    #bq-modal .bq-vg p{margin:0 0 8px;text-align:center;font-size:12px;color:#666}
-    #bq-modal .bq-vg p b{color:#1f4c78}
-    #bq-modal .bq-vg>div{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;text-align:center}
-    #bq-modal .bq-vg>div>div b{font-size:24px;color:#1f4c78;margin:0 5px;line-height:1.1}
-    #bq-modal .bq-vg em{color:#888;margin-left:5px}
-    #bq-modal .bq-vg small{display:block;margin-top:2px}
-    #bq-modal .bq-vg strong{font-size:16px;white-space:nowrap;color:#555}
+    #bq-modal .bq-mate a{color:var(--n);font-weight:600;text-decoration:none}
     #bq-modal .bq-mate a:hover{text-decoration:underline}
-    #bq-modal .bq-mate>b{flex:0 0 84px;text-align:right;white-space:nowrap}
-    #bq-modal .bq-mh,#bq-modal .bq-mh b{color:#666;font-size:12px;font-weight:400;white-space:normal;align-items:flex-end}
-    #bq-modal small{color:#888}
-    #bq-modal .bq-mate small{color:#888;margin-left:4px}
-    #bq-modal .bq-top{float:right;text-align:right;margin-left:12px}
-    #bq-modal #bqx-load{font-size:12px;color:#666;margin-top:5px}
-    #bq-modal .bq-x{border:0;background:#1f4c78;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer}
-    #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:150px;background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
+    #bq-modal .bq-mate>b{flex:0 0 64px;text-align:right;white-space:nowrap;color:var(--n)}
+    #bq-modal .bq-mate small{margin-left:4px}
+    #bq-modal .bq-mh,#bq-modal .bq-mh b{color:var(--g);font-size:12px;font-weight:400}
+    #bq-modal .bq-duel{display:grid;grid-template-columns:1fr auto 1fr;gap:4px 22px;align-items:baseline;max-width:460px;margin:10px auto 18px;text-align:right}
+    #bq-modal .bq-duel>:nth-child(3n){text-align:left}
+    #bq-modal .bq-duel>:nth-child(3n+2){text-align:center;font-size:12px;color:var(--g)}
+    #bq-modal .bq-duel b{font-size:24px;line-height:1.2;color:var(--n)}
+    #bq-modal .bq-duel strong{font-size:15px;color:#1b2f43}
+    #bq-modal .bq-vg{padding:12px 0;border-top:1px solid #e8edf2}
+    #bq-modal .bq-vg p{margin:0 0 4px;text-align:center;font-size:12px;color:var(--g)}
+    #bq-modal .bq-vg>div{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;text-align:center}
+    #bq-modal .bq-vg>div>div b{font-size:22px;color:var(--n);line-height:1.2;margin-right:4px}
+    #bq-modal .bq-vg em{color:var(--g);font-size:12px;line-height:26px}
+    #bq-modal .bq-vg small{display:block}
+    #bq-modal .bq-vg strong{font-size:16px;white-space:nowrap}
+    #bq-modal .bq-top{float:right;display:flex;flex-direction:row-reverse;align-items:center;gap:10px;margin-left:12px}
+    #bq-modal #bqx-load{font-size:12px;color:var(--g);text-align:right}
+    #bq-modal .bq-x{flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:var(--g);font-size:16px;line-height:32px;cursor:pointer}
+    #bq-modal .bq-x:hover{background:#eef3f8}
+    #bq-modal .bq-bars{display:flex;align-items:flex-end;gap:6px;height:140px}
     #bq-modal .bq-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
-    #bq-modal .bq-bar i{display:block;width:70%;max-width:46px;background:#1f4c78;border-radius:3px 3px 0 0}
-    #bq-modal .bq-bar small{font-size:10px;color:#555;text-align:center;line-height:1.1;margin-top:3px;overflow:hidden;max-width:100%}
-    #bq-modal .bq-tabs{overflow-x:auto}
-    #bq-modal .bq-tabs button{white-space:nowrap}
+    #bq-modal .bq-bar i{display:block;width:70%;max-width:46px;background:var(--n);border-radius:4px 4px 0 0}
+    #bq-modal .bq-bar small{font-size:10px;text-align:center;line-height:1.2;margin-top:3px;overflow:hidden;max-width:100%}
+    #bq-modal .bq-map{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+    #bq-modal .bq-map svg{width:100%;max-width:440px;border-radius:8px}
+    #bq-modal .bq-map>div{flex:1;min-width:200px;font-size:13px}
+    #bq-modal .bq-dot{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%}
+    #bq-modal .bq-foot{display:flex;align-items:center;gap:8px;margin-top:20px}
+    #bq-modal .bq-i{display:inline-block;position:relative;font-size:12px;font-weight:400;vertical-align:middle}
+    #bq-modal .bq-i summary{width:18px;height:18px;border:1px solid #b9c7d5;border-radius:50%;color:var(--g);font:italic 700 11px/16px Georgia,serif;text-align:center;list-style:none;cursor:pointer}
+    #bq-modal .bq-i summary::-webkit-details-marker{display:none}
+    #bq-modal .bq-i summary:hover,#bq-modal .bq-i[open] summary{border-color:var(--n);background:var(--n);color:#fff}
+    #bq-modal .bq-i div{position:absolute;z-index:5;left:0;top:24px;width:max-content;max-width:min(260px,70vw);padding:9px 12px;border:1px solid var(--l);border-radius:10px;background:#fff;color:#33475b;line-height:1.4;box-shadow:0 8px 24px rgba(20,50,80,.18)}
+    #bq-modal .bq-i.up div{top:auto;bottom:24px}
+    #bq-modal .bq-i.r div{left:auto;right:0}
+    #bq-modal :is(button,summary,a):focus-visible{outline:2px solid #7fb0dd;outline-offset:2px}
+    @media(max-width:600px){#bq-modal{padding:10px 6px}#bq-modal .bq-sheet{padding:16px 14px}#bq-modal .bq-kpis{grid-template-columns:repeat(3,1fr)}#bq-modal .bq-recs{grid-template-columns:1fr 1fr}#bq-modal .bq-sheet{position:relative}#bq-modal #bqx-load{max-width:120px}#bq-modal .bq-i{position:static}#bq-modal .bq-i div{left:14px!important;right:14px!important;top:auto!important;bottom:auto!important;width:auto;max-width:none;margin-top:6px}}
     #bq-modal .bq-cc{padding:16px 0;border-top:1px solid #dde4ee;max-width:760px}
-    #bq-modal .bq-cc h4{margin:0 0 4px;font-size:16px;font-weight:700;line-height:1.3;color:#1b2f43}
-    #bq-modal .bq-cc p{margin:0;font-size:14px;line-height:1.5;color:#43566a;max-width:66ch}
+    #bq-modal .bq-cc h4{margin:0 0 2px;font-size:16px;font-weight:700;line-height:1.3;color:#1b2f43}
+    #bq-modal .bq-cc p{margin:0;font-size:13px;line-height:1.5;color:#5a6b7c}
+    #bq-modal .bq-cc p::first-letter{text-transform:uppercase}
     #bq-modal .bq-cgo{display:inline-block;margin-top:8px;font-size:12px}
     #bq-modal .bq-cs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:10px;font-size:13px;color:#1b2f43}
     #bq-modal :is(.bq-cs,.bq-cn>span,.bq-cp,.bq-cr span) a[target]{color:inherit;text-decoration:underline;text-decoration-color:#a9bccd;text-underline-offset:2px}
@@ -2609,7 +2635,7 @@
     #bq-modal .bq-cs b{font-size:22px;line-height:1.1;font-weight:400;color:#6b7c8d}
     #bq-modal .bq-cs b.w{font-weight:700;color:#1f4c78}
     #bq-modal .bq-cs i{color:#93a1af;font-style:normal}
-    #bq-modal .bq-cs small{color:#6b7c8d}
+    #bq-modal .bq-cs span small{display:block}
     #bq-modal .bq-cw{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:460px;font-size:13px}
     #bq-modal .bq-cw>span{white-space:nowrap}
     #bq-modal .bq-cw>div{flex:1;display:flex;gap:2px;height:12px;min-width:60px}
@@ -2636,7 +2662,7 @@
     #bq-modal .bq-cp>div.j{background:#1f4c78;color:#fff}
     #bq-modal .bq-cp span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
     #bq-modal .bq-cp em{align-self:center;text-align:center;font-style:normal;color:#9a4a16}
-    #bq-modal .bq-ck{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:16px;font-size:11px;color:#6b7c8d}
+    #bq-modal .bq-ck{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-bottom:16px;font-size:11px;color:#6b7c8d}
     #bq-modal .bq-ck i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;background:#dbe5ee;vertical-align:-1px}
     #bq-modal .bq-ck i.j{background:#1f4c78}
     #bq-modal .bq-ck i.v{background:#efb489}
@@ -2647,7 +2673,11 @@
   modal.id = 'bq-modal';
   document.body.appendChild(modal);
   const closeFitxa = () => { modal.style.display = 'none'; document.body.style.overflow = ''; fitxa = null; };
+  // Explicacions: plegades darrere d'una «i» (també va amb el dit); es tanquen en clicar fora
+  const info = (html, cls = '') => `<details class="bq-i ${cls}"><summary aria-label="Més informació">i</summary><div>${html}</div></details>`;
+  const IS_EST = "≈ és aproximat: els seus equips hi eren, però no se sap segur si totes dues persones van jugar.";
   modal.addEventListener('click', (e) => {
+    modal.querySelectorAll('.bq-i[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
     if (e.target === modal || e.target.closest('.bq-x')) return closeFitxa();
     const tab = e.target.closest('[data-tab]'), mate = e.target.closest('[data-mate]');
     if (tab) return showTab(tab.dataset.tab);
@@ -2660,6 +2690,8 @@
     if (e.target.id === 'bqx-retry') { e.preventDefault(); fitxa.asked = false; return loadFitxa(fitxa); }
     const vs = e.target.closest('[data-vs]');
     if (vs) { e.preventDefault(); fitxa.vs = vs.dataset.vs || null; return renderVs(); }
+    const more = e.target.closest('[data-pmore]');
+    if (more) { e.preventDefault(); fitxa.cap += MAX_LIST; return fitxa.tab === 'amb' ? renderMates() : renderVs(); }
     if (e.target.id === 'bqx-exact') { e.preventDefault(); return countExact(fitxa); }
     if (e.target.id === 'bqx-back') {   // torna a la persona d'abans, amb el nom que s'hi buscava
       e.preventDefault();
@@ -2678,8 +2710,8 @@
     if (e.target.id === 'bqx-shots' && fitxa) { fitxa.shotSel = e.target.value; renderFitxaBody(); }
   });
   modal.addEventListener('input', (e) => {
-    if (e.target.id === 'bqx-q' && fitxa) { fitxa.q = e.target.value; renderMates(); }
-    if (e.target.id === 'bqx-vq' && fitxa) { fitxa.vq = e.target.value; renderVs(); }
+    if (e.target.id === 'bqx-q' && fitxa) { fitxa.q = e.target.value; fitxa.cap = MAX_LIST; renderMates(); }
+    if (e.target.id === 'bqx-vq' && fitxa) { fitxa.vq = e.target.value; fitxa.cap = MAX_LIST; renderVs(); }
     if (e.target.id === 'bqx-min' && fitxa) { fitxa.min = Math.max(1, parseInt(e.target.value, 10) || 1); renderFitxaBody(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fitxa) closeFitxa(); });
@@ -2843,38 +2875,37 @@
   }
   // Llista de persones amb els seus equips i un número; cada paraula cercada ha de ser el començament d'un nom o cognom
   const MAX_LIST = 100;
-  function peopleList(all, q, col, attr, count, none) {
+  function peopleList(all, q, col, attr, cell) {
     const tokens = norm(q).split(' ').filter(Boolean);
     const list = tokens.length ? all.filter((m) => tokens.every((t) => normC(m.name).includes(' ' + t))) : all;
     const span = (set) => [...set].sort((a, b) => b - a).map(seasonLabel).join(', ');
-    if (!list.length) return `<div>${none} «${esc(q.trim())}».</div>`;
-    return `<div class="bq-sub">${tokens.length ? `${num(list.length)} de ${num(all.length)} persones` : `${num(all.length)} persones`}</div>
-      <div class="bq-mate bq-mh"><span>Nom</span><span>Equips</span><b>${col}</b></div>` +
-      list.slice(0, MAX_LIST).map((m) => `<div class="bq-mate"><a href="#" ${attr}="${esc(m.uuid)}">${esc(m.name)}</a>
+    if (!list.length) return `<div class="bq-sub">Ningú amb «${esc(q.trim())}»</div>`;
+    return `<div class="bq-mate bq-mh"><span>${tokens.length ? `${num(list.length)} de ${count(all.length, 'persona', 'persones')}` : count(all.length, 'persona', 'persones')}</span><span></span><b>${col}</b></div>` +
+      list.slice(0, fitxa.cap).map((m) => `<div class="bq-mate"><a href="#" ${attr}="${esc(m.uuid)}">${esc(tidy(m.name))}</a>
         <span>${[...m.teams].sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).map(([t, set]) => `${esc(t)} <small>${span(set)}</small>`).join('<br>')}</span>
-        <b>${count(m)}</b></div>`).join('') +
-      (list.length > MAX_LIST ? `<div class="bq-sub" style="margin-top:8px">Se'n veuen ${MAX_LIST}. Escriu un nom per trobar la resta.</div>` : '');
+        <b>${cell(m)}</b></div>`).join('') +
+      (list.length > fitxa.cap ? `<div class="bq-sub" style="margin-top:10px"><a href="#" data-pmore="1">Mostra'n més</a> (${num(list.length - fitxa.cap)})</div>` : '');
   }
-  const NOBODY = '<div class="bq-sub">No surt a cap equip de les dades locals.</div>';
+  const NOBODY = '<div class="bq-sub">Cap equip a les dades locals</div>';
   function renderMates() {
     const F = fitxa;
     if (!F || !F.mates) return;
     $('bqx-mlist').innerHTML = !F.mates.length ? NOBODY
-      : peopleList(F.mates, F.q, 'Partits junts', 'data-mate', (m) => (m.exact ? '' : '≈ ') + m.n, 'No ha compartit equip amb ningú que es digui');
+      : peopleList(F.mates, F.q, 'Junts', 'data-mate', (m) => (m.exact ? '' : '≈ ') + m.n);
     if (F.counting) return;
-    $('bqx-count').innerHTML = (F.cmsg ? `<span style="color:#b00">${F.cmsg}</span><br>` : '') + (F.mates.some((m) => !m.exact)
-      ? '≈ és una estimació, segons quants partits va jugar cadascú amb l\'equip.' +
-        (F.need.length ? ` <a href="#" id="bqx-exact">Compta'ls exactes</a> (${num(F.need.length)} ${F.need.length > 1 ? 'consultes' : 'consulta'} a la Fede, només un cop)` : '') : '');
+    $('bqx-count').innerHTML = (F.cmsg ? `<span class="bq-err">${F.cmsg}</span> ` : '') + (F.mates.some((m) => !m.exact)
+      ? (F.need.length ? `<a href="#" id="bqx-exact">Compta'ls exactes</a> ` : '') +
+        info('Partits que han jugat junts. ≈ és una estimació, segons quants en va jugar cadascú amb l\'equip.' + (F.need.length ? ` Per comptar-los exactes calen ${num(F.need.length)} ${F.need.length > 1 ? 'consultes' : 'consulta'} a la Fede, només un cop.` : '')) : '');
   }
   // Enfrontaments: la llista de rivals o, si se n'ha triat un, els partits cara a cara
   function renderVs() {
     const F = fitxa;
     if (!F || !F.rivals) return;
     const m = F.vs && F.rivals.find((x) => x.uuid === F.vs);
-    $('bqx-vq').style.display = m ? 'none' : '';
+    $('bqx-vfind').style.display = m ? 'none' : '';
     if (!m) {
-      $('bqx-vlist').innerHTML = !F.rivals.length ? '<div class="bq-sub">No hi ha cap partit seu a les dades locals.</div>'
-        : peopleList(F.rivals, F.vq, 'Partits entre els equips', 'data-vs', (x) => `<a href="#" data-vs="${esc(x.uuid)}">${x.games.length} · veure</a>`, 'No s\'ha enfrontat a ningú que es digui');
+      $('bqx-vlist').innerHTML = !F.rivals.length ? '<div class="bq-sub">Cap partit a les dades locals</div>'
+        : peopleList(F.rivals, F.vq, 'Partits', 'data-vs', (x) => `<a href="#" data-vs="${esc(x.uuid)}" title="Veure els partits">${x.games.length} ›</a>`);
       return;
     }
     if (!m.ev && !m.loading) loadVs(F, m);
@@ -2887,19 +2918,18 @@
       .map((g) => ({ g, a: find(F.uuid, g.A[0], g, g.us, g.them), b: find(m.uuid, g.B[0], g, g.them, g.us) }));
     const both = rows.filter((x) => x.a && x.b), sum = (k) => both.reduce((n, x) => n + x[k][2], 0);
     const w = both.filter((x) => x.g.us > x.g.them).length, l = both.filter((x) => x.g.us < x.g.them).length;
-    const side = (n, T, e) => `<div><span>${esc(n)}</span>${e ? `<b>${e[2]}</b><span>${e[2] === 1 ? 'punt' : 'punts'}</span>`
-      : `<em>${e === undefined ? 'no va jugar' : m.loading ? 'carregant…' : 'punts no disponibles'}</em>`}<small>${esc(T.n)}</small></div>`;
+    const side = (T, e) => `<div>${e ? `<b>${e[2]}</b>${e[2] === 1 ? 'punt' : 'punts'}`
+      : `<em>${e === undefined ? 'no va jugar' : m.loading ? '…' : 'punts no disponibles'}</em>`}<small>${esc(T.n)}</small></div>`;
     const unknown = rows.some((x) => x.a === null || x.b === null);
-    let nA = firstN(F.name), nB = firstN(m.name);
-    if (nA === nB) [nA, nB] = [F.name, m.name].map((n) => tidy(n).split(' ').slice(0, 2).join(' '));
-    $('bqx-vlist').innerHTML = `<a href="#" data-vs="" class="bq-sub">← Tots els rivals</a>
-      <h3 style="margin:8px 0 4px">${esc(F.name)} – <a href="#" data-mate="${esc(m.uuid)}">${esc(m.name)}</a></h3>
-      <div style="margin-bottom:10px">${m.loading ? 'Carregant els punts de cada partit…'
-        : m.err ? `<span style="color:#b00">No s'han pogut carregar els punts: ${m.err}</span>`
-          : both.length ? `S'han enfrontat ${both.length} ${both.length > 1 ? 'vegades' : 'vegada'}. Victòries: <b>${w} – ${l}</b>. Punts: ${esc(nA)} <b>${sum('a')}</b>, ${esc(nB)} <b>${sum('b')}</b>.`
-            : unknown ? 'La Fede no dona els partits d\'alguna de les dues persones.' : 'Els seus equips s\'han enfrontat, però mai no han jugat totes dues persones el mateix partit.'}</div>
-      ${rows.map(({ g, a, b }) => `<div class="bq-vg"><p>${fmtDate(g.date)}${g.cat ? ` · <b>${esc(g.cat)}</b>` : ''}</p>
-        <div>${side(nA, g.A[1], a)}<strong>${g.us} – ${g.them}</strong>${side(nB, g.B[1], b)}</div></div>`).join('')}`;
+    const nA = tidy(F.name), nB = tidy(m.name);
+    const msg = m.loading ? 'Carregant…' : m.err ? `<span class="bq-err">${m.err}</span>` : both.length ? ''
+      : unknown ? 'La Fede no dona els partits d\'alguna de les dues persones' : 'No han jugat mai el mateix partit';
+    $('bqx-vlist').innerHTML = `<a href="#" data-vs="" class="bq-sub">← Rivals</a>
+      <div class="bq-duel"><strong>${esc(nA)}</strong><span>${both.length ? count(both.length, 'partit', 'partits') : '–'}</span><strong><a href="#" data-mate="${esc(m.uuid)}" title="Obre la seva fitxa">${esc(nB)}</a></strong>
+        ${both.length ? `<b>${w}</b><span>victòries</span><b>${l}</b><b>${sum('a')}</b><span>punts</span><b>${sum('b')}</b>` : ''}</div>
+      ${msg ? `<div class="bq-sub" style="text-align:center;margin-bottom:14px">${msg}</div>` : ''}
+      ${rows.map(({ g, a, b }) => `<div class="bq-vg"><p>${fmtDate(g.date)}${g.cat ? ` · ${esc(g.cat)}` : ''}</p>
+        <div>${side(g.A[1], a)}<strong>${g.us} – ${g.them}</strong>${side(g.B[1], b)}</div></div>`).join('')}`;
   }
   // Partits de les dues persones amb els equips que s'han enfrontat (una consulta per persona i equip; queden desats)
   async function loadVs(F, m) {
@@ -3000,15 +3030,13 @@
     return esc(name);
   }
   // a i b: equips ja en HTML
-  const scoreH = (a, us, them, b, date) => `<div class="bq-cs"><span>${a}</span><b class="${us > them ? 'w' : ''}">${us}</b><i>–</i><b class="${them > us ? 'w' : ''}">${them}</b><span>${b}</span>${date ? `<small>${fmtDate(date)}</small>` : ''}</div>`;
+  // na, nb: qui hi jugava a cada banda i els seus punts
+  const scoreH = (a, us, them, b, date, na, nb) => `<div class="bq-cs"><span>${a}${na ? `<small>${na}</small>` : ''}</span><b class="${us > them ? 'w' : ''}">${us}</b><i>–</i><b class="${them > us ? 'w' : ''}">${them}</b><span>${b}${nb ? `<small>${nb}</small>` : ''}</span>${date ? `<small>${fmtDate(date)}</small>` : ''}</div>`;
   const winsH = (w, l, a, b) => `<div class="bq-cw"><span>${esc(a)} <b>${w}</b></span><div><i style="flex:${w}"></i><i class="l" style="flex:${l}"></i></div><span><b>${l}</b> ${esc(b)}</span></div>`;
   const init = (n) => { const w = tidy(n).split(' '); return esc((w[0][0] || '') + ((w[1] || '')[0] || '')); };
   const rowsH = (rows) => { const h = rows.map((r) => `<div>${who(r.uuid, r.name)}<span>${r.t}</span></div>`);
     return `<div class="bq-cr">${h.slice(0, 5).join('')}${h.length > 5 ? `<details><summary>i ${h.length - 5} més</summary>${h.slice(5).join('')}</details>` : ''}</div>`; };
   const spanS = (set) => { const s = [...new Set(set)].sort((a, b) => a - b); return s.length > 1 && s[s.length - 1] - s[0] === s.length - 1 ? `${seasonLabel(s[0])} a ${seasonLabel(s[s.length - 1])}` : listCa(s.map(seasonLabel)); };
-
-  // El mateix dins d'una frase: «el 2019-20 i el 2021-22», «del 2019-20 al 2021-22»
-  const elS = (set) => { const t = spanS(set); return t.includes(' a ') ? 'del ' + t.replace(' a ', ' al ') : 'el ' + t; };
 
   // Els dos camins, temporada a temporada: on éreu, quan compartíeu equip i quan us vau enfrontar
   function pathsH(M, F, xt, games) {
@@ -3020,10 +3048,10 @@
       const n = games.filter((g) => g.any === s).length, at = (r) => `style="grid-column:${i};grid-row:${r}"`;
       const cell = (l, r) => `<div ${at(r)} class="${l.length ? n ? 'v' : '' : 'e'}" title="${esc(l.map((t) => t.T.n).join(' · '))}">${l.length ? `<span>${teamH(s, l[0].key, l[0].T)}</span>` : ''}</div>`;
       h += `<small ${at(1)}>${seasonLabel(s)}</small>` + (same ? `<div ${at('2 / 5')} class="j" title="${esc(same.T.n)}"><span>${teamH(s, same.key, same.T)}</span></div>`
-        : cell(a, 2) + (n ? `<em ${at(3)}>${n} ${n > 1 ? 'cops' : 'cop'} rivals</em>` : '') + cell(b, 4));
+        : cell(a, 2) + (n ? `<em ${at(3)}>${count(n, 'partit', 'partits')}</em>` : '') + cell(b, 4));
     }
     return `<div class="bq-cpw"><div class="bq-cp" style="grid-template-columns:auto repeat(${hi - lo + 1},minmax(92px,1fr))"><b style="grid-row:2">Tu</b><b style="grid-row:4">${esc(firstN(F.name))}</b>${h}</div></div>
-      <div class="bq-ck"><span><i class="j"></i>mateix equip</span><span><i class="v"></i>rivals</span><span><i></i>cadascú pel seu cantó</span></div>`;
+      <div class="bq-ck"><span><i class="j"></i>mateix equip</span><span><i class="v"></i>rivals</span><span><i></i>per separat</span></div>`;
   }
 
   // Les curiositats, de més a menys sorprenent, i quins partits caldria mirar per poder-ne dir més.
@@ -3047,6 +3075,13 @@
         .filter((g) => g.a !== undefined && g.b !== undefined).map((g) => ({ ...g, sure: !!(g.a && g.b) })).sort((a, b) => (a.date < b.date ? -1 : 1));
     };
     const tH = (t) => teamH(t.S.any, t.key, t.T);
+    const facts = (...a) => a.filter(Boolean).join(' · ');
+    // El marcador d'un partit, amb qui hi jugava a cada banda i els punts que va fer. mine: el teu equip, a l'esquerra
+    const gameH = (g, other, mine) => {
+      const pts = (n, e) => n + (e ? `, ${count(e[2], 'punt', 'punts')}` : '');
+      const l = [teamH(g.any, ...g.A), g.us, pts(self ? 'Tu' : x, g.a)], r = [teamH(g.any, ...g.B), g.them, pts(mine ? 'Tu' : other, g.b)], [p, q] = mine ? [r, l] : [l, r];
+      return scoreH(p[0], p[1], q[1], q[0], g.date, p[2], q[2]);
+    };
     const isMine = (any, key) => M.keys.has(tkey(any, key));
 
     // --- Companyes d'ara i la teva gent, a l'altra banda de la pista o al mateix equip, sense tu ---
@@ -3062,15 +3097,12 @@
     rivalRows.slice(0, 5).forEach((r) => new Set(r.gs.map((g) => g.any + '|' + g.B[0])).forEach((k) => { const i = k.indexOf('|'); want(+k.slice(0, i), r.uuid, k.slice(i + 1)); }));
     if (rivalRows.length) {
       const r = rivalRows[0], g = r.f, n = nm(r.name), age = whenAge(g.any, g.A[0]), withMe = isMine(g.any, g.A[0]);
-      const times = r.gs.length > 1 ? `S'han trobat ${r.gs.length} vegades; la primera, el ${fmtDate(g.date)}` : `Va ser el ${fmtDate(g.date)}`;
-      const pts = g.sure ? ` ${x} va fer ${count(g.a[2], 'punt', 'punts')} i ${n}, ${g.b[2]}.` : '';
-      if (rivalRows.length === 1) add(95, 'rival', inTeam ? `${x} i ${n} havien estat rivals` : `${n}, del teu equip ${AR}, ja s'havia trobat ${x} en contra`,
-        `${times}${age ? `, a ${age}` : ''}${withMe ? ', i tu eres al costat ' + deN(x) : ''}.${pts || (g.sure ? '' : ' Hi consten els seus equips; no se sap segur si totes dues persones van jugar.')}${inTeam ? ` ${M.any === CURRENT ? 'Ara' : 'Després'} comparteixen equip amb tu.` : ''}`,
-        scoreH(teamH(g.any, ...g.A), g.us, g.them, teamH(g.any, ...g.B), g.date), vsLink(r.uuid));
+      const first = facts(age && `a ${age}`, withMe && `tu eres al costat ${deN(x)}`), now = `${M.any === CURRENT ? 'ara' : 'després'}, al teu equip`;
+      if (rivalRows.length === 1) add(95, 'rival', inTeam ? `${x} i ${n} havien estat rivals` : `${n} ja havia jugat contra ${x}`,
+        facts(inTeam ? now : `del teu equip ${AR}`, `${r.sure ? '' : '≈ '}${count(r.gs.length, 'partit', 'partits')}${r.gs.length > 1 ? ', el primer:' : ''}`, first), gameH(g, n), vsLink(r.uuid));
       else {
-        const sure = rivalRows.every((y) => y.sure);
-        add(95, 'rival', inTeam ? `${x} havia tingut en contra ${rivalRows.length} companyes de l'equip ${AR}` : `${rivalRows.length} companyes teves ${AR} ja s'havien trobat ${x} en contra`,
-          `La primera va ser ${n}, el ${fmtDate(g.date)}${age ? `, a ${age}` : ''}: ${teamH(g.any, ...g.A)} ${g.us} – ${g.them} ${teamH(g.any, ...g.B)}.${pts}${sure ? '' : ' On hi ha ≈ només se sap que els seus equips van jugar en contra.'}`,
+        add(95, 'rival', inTeam ? `${x} havia tingut en contra ${rivalRows.length} companyes de l'equip ${AR}` : `${rivalRows.length} companyes teves ${AR} ja havien jugat contra ${x}`,
+          facts(`la primera, ${n}`, first), gameH(g, n) +
           rowsH(rivalRows.map((y) => ({ ...y, t: `${y.sure ? '' : '≈ '}${count(y.gs.length, 'partit', 'partits')} · ${spanS(y.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(y.uuid)}">veure</a>` }))));
       }
     }
@@ -3083,19 +3115,19 @@
     mateRows.sort((a, b) => a.parts[0].any - b.parts[0].any || b.n - a.n);
     if (mateRows.length) {
       const r = mateRows[0], p = r.parts[0], n = nm(r.name), since = (M.mates.get(r.uuid) || {}).since, gap = since - p.any, age = whenAge(p.any, p.key);
-      const before = gap > 0 ? `, ${gap > 1 ? gap + ' temporades' : 'una temporada'} abans que tu compartissis equip amb ${n}` : '';
-      if (mateRows.length === 1) add(92, 'junts', inTeam ? `${x} i ${n} ja es coneixien d'abans` : `${n}, del teu equip ${AR}, ja ha jugat amb ${x}`,
-        `Van compartir equip sense tu: ${partsH(r.parts)}${age ? ` (${age})` : ''}${before}. Van fer uns ${r.n} partits en el mateix equip.`,
+      const before = gap > 0 && `${count(gap, 'temporada', 'temporades')} abans que tu amb ${n}`;
+      if (mateRows.length === 1) add(92, 'junts', inTeam ? `${x} i ${n} ja es coneixien d'abans` : `${n} ja ha jugat amb ${x}`,
+        facts(!inTeam && `del teu equip ${AR}`, 'sense tu', `≈ ${count(r.n, 'partit junts', 'partits junts')}`, age && `a ${age}`, before, r.parts.length > 1 && partsH(r.parts)),
         `<div class="bq-cn">${[[X, F.name], [r.uuid, r.name]].map(([u, q]) => `<a href="#" data-mate="${esc(u)}"><i>${init(q)}</i>${esc(firstN(q))}</a>`).join(`<span>${keyH(p)}<small>${seasonLabel(p.any)}</small></span>`)}</div>`);
       else add(92, 'junts', inTeam ? `${x} ja havia jugat amb ${mateRows.length} de l'equip ${AR}` : `${mateRows.length} companyes teves ${AR} ja han jugat amb ${x}`,
-        `Sempre sense tu. La primera va ser ${n}, a ${keyH(p)}, el ${seasonLabel(p.any)}${age ? ` (${age})` : ''}${before}.`,
+        facts('sense tu', `la primera, ${n}`, age && `a ${age}`, before),
         rowsH(mateRows.map((y) => ({ ...y, t: partsH(y.parts) }))));
     }
     const common = [...M.gent.values()].filter((m) => { const q = xm.get(m.uuid); return m.uuid !== X && q && q.parts.some((p) => !isMine(p.any, p.key) && estOf(p) >= 2); });
     if (!self && common.length) {
-      const list = common.map((m) => { const ps = xm.get(m.uuid).parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2); return { uuid: m.uuid, name: m.name, t: `amb ${x}: ${partsH(ps)}` }; });
+      const list = common.map((m) => { const ps = xm.get(m.uuid).parts.filter((p) => !isMine(p.any, p.key) && estOf(p) >= 2); return { uuid: m.uuid, name: m.name, t: partsH(ps) }; });
       add(48 + 6 * Math.min(5, common.length), 'gent', common.length === 1 ? `${x} i tu teniu ${nm(common[0].name)} en comú` : `${x} i tu teniu ${common.length} persones en comú`,
-        `De les ${M.gent.size} persones amb qui més has jugat (a part de l'equip ${AR}), ${common.length === 1 ? 'una també ha' : common.length + ' també han'} compartit equip amb ${x}, en temporades o equips on tu no hi eres.`, rowsH(list));
+        facts(`de les ${M.gent.size} amb qui més has jugat, a part de l'equip ${AR}`, `amb ${x}, sense tu:`), rowsH(list));
     }
 
     // --- Amb tu ---
@@ -3106,45 +3138,45 @@
     const sure = games.length && games.every((g) => g.sure), firstG = games[0], used = new Set();
     if (games.length && together.length) {
       const j = together.find((t) => t.S.any > firstG.any), k = together.filter((t) => t.S.any < firstG.any).pop();
-      if (j) add(88, 'canvi', `Primer rivals, després del mateix equip`, `El ${seasonLabel(firstG.any)} ${sure ? 'jugàveu en contra' : 'els vostres equips jugaven en contra'} (${teamH(firstG.any, ...firstG.B)} i ${teamH(firstG.any, ...firstG.A)}). El ${seasonLabel(j.S.any)} ja compartíeu equip, a ${teamH(j.S.any, j.key, j.T)}.`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
-      else if (k) add(84, 'canvi', `Del mateix equip a rivals`, `El ${seasonLabel(k.S.any)} compartíeu equip, a ${teamH(k.S.any, k.key, k.T)}. El ${seasonLabel(firstG.any)} ja us trobàveu en contra.`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
+      if (j) add(88, 'canvi', `Primer rivals, després del mateix equip`, `${sure ? '' : '≈ '}rivals el ${seasonLabel(firstG.any)} → mateix equip el ${seasonLabel(j.S.any)}, ${tH(j)}`, gameH(firstG, '', true), vsLink(M.uuid));
+      else if (k) add(84, 'canvi', `Del mateix equip a rivals`, `mateix equip el ${seasonLabel(k.S.any)}, ${tH(k)} → ${sure ? '' : '≈ '}rivals el ${seasonLabel(firstG.any)}`, gameH(firstG, '', true), vsLink(M.uuid));
       if (j || k) used.add(firstG.date);
     }
     if (games.length && !used.size && firstG.any < M.any) {
       const l = games[games.length - 1], age = whenAge(firstG.any, firstG.A[0]), y = M.any - firstG.any;
       used.add(firstG.date);
-      add(62 + 3 * Math.min(6, y), 'primer', `El primer cop ${sure ? 'que us vau enfrontar' : 'que els vostres equips es van enfrontar'} va ser fa ${y > 1 ? y + ' temporades' : 'una temporada'}`,
-        `Tu jugaves a ${teamH(firstG.any, ...firstG.B)} i ${x}, a ${teamH(firstG.any, ...firstG.A)}${age ? ` (${age})` : ''}. ${firstG.them > firstG.us ? 'Va guanyar el teu equip.' : firstG.them < firstG.us ? `Va guanyar l'equip ${deN(x)}.` : ''}${l !== firstG ? ` L'últim cop va ser el ${fmtDate(l.date)}.` : ''}`, scoreH(teamH(firstG.any, ...firstG.B), firstG.them, firstG.us, teamH(firstG.any, ...firstG.A), firstG.date), vsLink(M.uuid));
+      add(62 + 3 * Math.min(6, y), 'primer', `Rivals per primer cop fa ${count(y, 'temporada', 'temporades')}`,
+        facts(sure ? '' : '≈', age && `a ${age}`, l !== firstG && `l'últim cop, el ${fmtDate(l.date)}`), gameH(firstG, '', true), vsLink(M.uuid));
     }
     if (games.length > 1) {
       const w = games.filter((g) => g.them > g.us).length, l = games.filter((g) => g.them < g.us).length, n = games.length;
       const all = n > 2 && (w === n || l === n);
       add((all ? 82 : 56) + Math.min(8, n), 'balanc', w === n && all ? `Sempre has guanyat contra ${x}` : l === n && all ? `Encara no has guanyat mai contra ${x}` : w > l ? `Contra ${x}, el balanç és teu` : w < l ? `Contra ${x}, el balanç és seu` : `Entre tu i ${x}, empat`,
-        `${sure ? `Heu jugat en contra ${n} vegades` : `Els vostres equips s'han enfrontat ${n} vegades`}: ${w} ${w === 1 ? 'victòria' : 'victòries'} del teu equip i ${l} del seu.${sure ? ` En punts, tu ${games.reduce((s, g) => s + g.b[2], 0)} i ${x} ${games.reduce((s, g) => s + g.a[2], 0)}.` : ''}`, winsH(w, l, 'Tu', x), vsLink(M.uuid));
+        facts(`${sure ? '' : '≈ '}${count(n, 'partit', 'partits')}`, sure && `punts: tu ${games.reduce((s, g) => s + g.b[2], 0)}, ${x} ${games.reduce((s, g) => s + g.a[2], 0)}`), winsH(w, l, 'Tu', x), vsLink(M.uuid));
       const close = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(a.us - a.them) - Math.abs(b.us - b.them))[0], big = [...games].filter((g) => !used.has(g.date)).sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them))[0];
-      const dif = (g) => Math.abs(g.us - g.them), res = (g) => scoreH(teamH(g.any, ...g.B), g.them, g.us, teamH(g.any, ...g.A), g.date), won = (g) => (g.them > g.us ? 'el teu equip' : `l'equip ${deN(x)}`);
-      if (close && dif(close) <= 3) { used.add(close.date); add(dif(close) <= 1 ? 76 : 66, 'ajustat', dif(close) ? `Un partit entre vosaltres es va decidir per ${dif(close)} ${dif(close) > 1 ? 'punts' : 'punt'}` : 'Vau acabar un partit empatats', `És el més ajustat dels ${n} que han jugat els vostres equips.${dif(close) ? ` Se'l va endur ${won(close)}.` : ''}`, res(close), vsLink(M.uuid)); }
-      if (big && dif(big) >= 25 && !used.has(big.date)) { used.add(big.date); add(dif(big) >= 40 ? 72 : 58, 'pallissa', `La pallissa més gran entre vosaltres: ${dif(big)} punts`, `Va guanyar ${won(big)}. És el més desigual dels ${n} partits entre els vostres equips.`, res(big), vsLink(M.uuid)); }
+      const dif = (g) => Math.abs(g.us - g.them), res = (g) => gameH(g, '', true);
+      if (close && dif(close) <= 3) { used.add(close.date); add(dif(close) <= 1 ? 76 : 66, 'ajustat', dif(close) ? `El partit més ajustat: ${count(dif(close), 'punt', 'punts')}` : 'El partit més ajustat: empat', `d'entre ${n}`, res(close), vsLink(M.uuid)); }
+      if (big && dif(big) >= 25 && !used.has(big.date)) { used.add(big.date); add(dif(big) >= 40 ? 72 : 58, 'pallissa', `La pallissa més gran: ${dif(big)} punts`, `d'entre ${count(n, 'partit', 'partits')}`, res(big), vsLink(M.uuid)); }
     }
     const sg = games.filter((g) => g.sure);
     if (sg.length) {
       const b = [...sg].sort((p, q) => q.a[2] - p.a[2])[0], m = [...sg].sort((p, q) => q.b[2] - p.b[2])[0];
       const full = xt.every((t) => ev(X, t.key)), top = full ? Math.max(...xt.flatMap((t) => ev(X, t.key).map((e) => e[2]))) : Infinity;
       if (b.a[2] >= 8) add(b.a[2] >= top ? 97 : 64 + Math.min(18, b.a[2] / 2), 'punts', b.a[2] >= top ? `El rècord ${deN(x)} és contra tu: ${b.a[2]} punts` : `${x} et va fer ${b.a[2]} punts`,
-        `${b.a[2] >= top ? 'No hi consta cap altre partit seu amb més punts' : 'És el seu millor partit contra tu'}. Aquell dia tu en vas fer ${b.b[2]} i ${b.them > b.us ? 'vau guanyar vosaltres' : b.them < b.us ? 'va guanyar el seu equip' : 'vau empatar'}.`, scoreH(teamH(b.any, ...b.B), b.them, b.us, teamH(b.any, ...b.A), b.date), vsLink(M.uuid));
-      if (m.b[2] >= 8 && (m !== b || b.a[2] < 8)) add(63 + Math.min(15, m.b[2] / 2), 'punts2', `Contra ${x} vas arribar a fer ${m.b[2]} punts`, `És el teu millor partit dels que heu coincidit en contra. ${x} en va fer ${m.a[2]}.`, scoreH(teamH(m.any, ...m.B), m.them, m.us, teamH(m.any, ...m.A), m.date), vsLink(M.uuid));
+        b.a[2] >= top ? '' : 'el seu millor partit contra tu', gameH(b, '', true), vsLink(M.uuid));
+      if (m.b[2] >= 8 && (m !== b || b.a[2] < 8)) add(63 + Math.min(15, m.b[2] / 2), 'punts2', `El teu millor partit contra ${x}: ${m.b[2]} punts`, '', gameH(m, '', true), vsLink(M.uuid));
     }
     if (together.length) {
       const tg = together.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = tg.filter(({ g }) => g[2] > g[3]).length, l = tg.filter(({ g }) => g[2] < g[3]).length;
       const p = (xm.get(M.uuid) || { parts: [] }).parts, evs = together.map((t) => [ev(X, t.key), ev(M.uuid, t.key)]), exact = evs.every(([a, b]) => a && b),
         est = exact ? evs.reduce((s, [a, b]) => { const h = new Set(b.map(gameId)); return s + a.filter((e) => h.has(gameId(e))).length; }, 0) : Math.round(p.reduce((s, q) => s + estOf(q), 0)), ss = [...new Set(together.map((t) => t.S.any))];
       if (tg.length > 4 && est > 2) add(54 + (w / tg.length >= 0.75 || w / tg.length <= 0.25 ? 16 : 0), 'junts2', w / tg.length >= 0.75 ? `Al mateix equip, gairebé sempre guanyeu` : w / tg.length <= 0.25 ? `Al mateix equip us costa guanyar` : `${ss.length > 1 ? ss.length + ' temporades' : 'Una temporada'} al mateix equip`,
-        `Amb tu i ${x} a la plantilla (${spanS(ss)}), l'equip ha guanyat ${w} de ${tg.length} partits. Heu jugat ${exact ? '' : 'uns '}${est} partits al mateix equip.`, winsH(w, l, 'Victòries', 'Derrotes'));
+        facts(spanS(ss), `${exact ? '' : '≈ '}${est} partits junts`, `${tg.length} de l'equip`), winsH(w, l, 'Victòries', 'Derrotes'));
       const back = ss.find((s, i) => i && s - ss[i - 1] > 1);
-      if (back) add(83, 'retrobat', `Us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[ss.indexOf(back) - 1])}, cadascú va fer el seu camí i el ${seasonLabel(back)} vau tornar a coincidir, a ${tH(together.find((t) => t.S.any === back))}.`);
+      if (back) add(83, 'retrobat', `Us vau retrobar`, `mateix equip el ${seasonLabel(ss[ss.indexOf(back) - 1])} i, de nou, el ${seasonLabel(back)}, ${tH(together.find((t) => t.S.any === back))}`);
       let best = null;
       for (const t of together) { const A = ev(X, t.key), B = ev(M.uuid, t.key); if (A && B) for (const a of A) { const b = B.find((e) => gameId(e) === gameId(a)); if (b && a[2] >= 6 && b[2] >= 6 && (!best || a[2] + b[2] > best.a[2] + best.b[2])) best = { a, b, t }; } }
-      if (best) add(68 + Math.min(12, (best.a[2] + best.b[2]) / 4), 'dia', `El vostre millor dia: ${best.a[2] + best.b[2]} punts entre tu i ${x}`, `Tu en vas fer ${best.b[2]} i ${x}, ${best.a[2]}, amb ${tH(best.t)}.`, best.a[12] != null ? scoreH(tH(best.t), best.a[12], best.a[13], oppH(best.t.S.any, best.a[1], day(best.a), best.a[12], best.a[13]), day(best.a)) : '');
+      if (best) add(68 + Math.min(12, (best.a[2] + best.b[2]) / 4), 'dia', `El vostre millor dia: ${best.a[2] + best.b[2]} punts entre tu i ${x}`, facts(`tu ${best.b[2]}, ${x} ${best.a[2]}`, best.a[12] == null && tH(best.t)), best.a[12] != null ? scoreH(tH(best.t), best.a[12], best.a[13], oppH(best.t.S.any, best.a[1], day(best.a), best.a[12], best.a[13]), day(best.a)) : '');
     }
 
     // --- Quasi companyes i qui us connecta ---
@@ -3154,23 +3186,23 @@
       const c = [...cl.values()].sort((a, b) => b.x.size + b.m.size - a.x.size - a.m.size)[0];
       if (c) {
         const both = [...c.m.keys()].filter((s) => c.x.has(s)), xs = [...c.x.keys()], ms = [...c.m.keys()];
-        if (both.length) { const s = Math.max(...both); add(78, 'club', `Vau ser al mateix club a la vegada, però mai al mateix equip`, `A ${esc(c.name)}, ${elS(both)}: tu a ${tH(c.m.get(s))} i ${x} a ${tH(c.x.get(s))}.`); }
-        else { const g = Math.max(Math.min(...ms) - Math.max(...xs), Math.min(...xs) - Math.max(...ms)); add(80, 'club', g > 2 ? `Teniu un club en comú: ${esc(c.name)}` : `Per poc no vau coincidir a ${esc(c.name)}`, `${x} hi va ser ${elS(xs)} i tu, ${elS(ms)}. No hi vau arribar a coincidir.`); }
+        if (both.length) { const s = Math.max(...both); add(78, 'club', `Mateix club, però mai el mateix equip`, facts(esc(c.name), spanS(both), `tu, ${tH(c.m.get(s))}`, `${x}, ${tH(c.x.get(s))}`)); }
+        else { const g = Math.max(Math.min(...ms) - Math.max(...xs), Math.min(...xs) - Math.max(...ms)); add(80, 'club', g > 2 ? `Teniu un club en comú: ${esc(c.name)}` : `Per poc no vau coincidir a ${esc(c.name)}`, facts(`${x}, ${spanS(xs)}`, `tu, ${spanS(ms)}`, 'sense coincidir')); }
       }
     }
     if (!self && !together.length && !games.length) {
       const c = chainTo(M, xm);
       if (c) {
         const T = (p) => `<span>${keyH(p)}<small>${seasonLabel(p.any)}</small></span>`, dot = (u, n, t) => `<a href="#" data-mate="${esc(u)}"><i>${init(n)}</i>${esc(t || firstN(n))}</a>`;
-        const h = `<div class="bq-cn">${dot(M.uuid, M.name, 'Tu')}${T(c[0].from)}${c.map((s) => dot(s.m.uuid, s.m.name) + T(s.to)).join('')}${dot(X, F.name)}</div>`;
+        const h = `<div class="bq-cn">${dot(M.uuid, M.name, 'Tu')}${T(c[0].from)}${c.map((s) => dot(s.m.uuid, s.m.name, tidy(s.m.name)) + T(s.to)).join('')}${dot(X, F.name)}</div>`;
         add(74, 'cadena', c.length === 1 ? `${nm(c[0].m.name)} us connecta` : `Us separen dues persones`,
-          c.length === 1 ? `No heu coincidit mai, ni a favor ni en contra, però ${esc(tidy(c[0].m.name))} ha compartit equip amb tu i també amb ${x}.` : `No heu coincidit mai, però pots arribar a ${x} a través ${deN(esc(tidy(c[0].m.name)))} i ${esc(tidy(c[1].m.name))}: cada parella ha compartit equip.`, h);
+          'mai al mateix equip ni en contra', h);
       }
     }
 
     // --- Partits concrets amb la gent del teu equip ---
     const duel = rivalRows.filter((r) => r.best && r.best.a[2] >= 8 && r.best.b[2] >= 8 && r.best.a[2] + r.best.b[2] >= 20).sort((a, b) => b.best.a[2] + b.best.b[2] - a.best.a[2] - a.best.b[2])[0];
-    if (duel) add(77, 'duel', `Duel: ${x} ${duel.best.a[2]}, ${nm(duel.name)} ${duel.best.b[2]}`, `És el partit en contra en què més punts van sumar entre ${x} i ${nm(duel.name)}.`, scoreH(teamH(duel.best.any, ...duel.best.A), duel.best.us, duel.best.them, teamH(duel.best.any, ...duel.best.B), duel.best.date), vsLink(duel.uuid));
+    if (duel) add(77, 'duel', `Duel: ${x} ${duel.best.a[2]}, ${nm(duel.name)} ${duel.best.b[2]}`, 'el seu partit en contra amb més punts', gameH(duel.best, nm(duel.name)), vsLink(duel.uuid));
     const xev = xt.map((t) => [t, ev(X, t.key)]);
     if (xev.every(([, l]) => l)) {
       const top = xev.flatMap(([t, l]) => l.map((e) => ({ t, e }))).sort((a, b) => b.e[2] - a.e[2])[0];
@@ -3181,28 +3213,28 @@
           const [u, n, g] = known.find(([, , q]) => q.sure) || known[0];
           want(g.any, u, g.B[0]);
           add(86, 'record', self ? `El teu rècord, ${top.e[2]} punts, va ser contra l'equip ${deN(nm(n))}` : `El rècord ${deN(x)}, ${top.e[2]} punts, va ser contra ${g.sure ? '' : "l'equip "}${g.sure ? nm(n) : deN(nm(n))}`,
-            `${who(u, n)} ${M.team.has(u) ? `és del teu equip ${AR}` : 'és de les persones amb qui més has jugat'}${g.sure ? ` i aquell dia va fer ${count(g.b[2], 'punt', 'punts')}` : ' i era a la plantilla rival'}.`, scoreH(teamH(g.any, ...g.A), g.us, g.them, teamH(g.any, ...g.B), g.date), vsLink(u));
-        } else if (self) add(60, 'record', `El teu rècord: ${top.e[2]} punts`, `El vas fer amb ${tH(top.t)}, contra ${oppH(top.t.S.any, top.e[1], d, top.e[12], top.e[13])}.`, top.e[12] != null ? scoreH(tH(top.t), top.e[12], top.e[13], oppH(top.t.S.any, top.e[1], d, top.e[12], top.e[13]), d) : '');
+            facts(who(u, n), M.team.has(u) ? `del teu equip ${AR}` : 'de les persones amb qui més has jugat', !g.sure && 'era a la plantilla rival'), gameH(g, nm(n)), vsLink(u));
+        } else if (self) add(60, 'record', `El teu rècord: ${top.e[2]} punts`, top.e[12] != null ? '' : `${tH(top.t)} – ${esc(top.e[1])} · ${fmtDate(d)}`, top.e[12] != null ? scoreH(tH(top.t), top.e[12], top.e[13], oppH(top.t.S.any, top.e[1], d, top.e[12], top.e[13]), d) : '');
       }
     }
 
     // --- La teva pròpia fitxa: tu i el teu equip ---
     if (self) {
       const rs = [...M.team].map(([u, name]) => ({ uuid: u, name, gs: gamesVs(u) })).filter((r) => r.gs.length).sort((a, b) => (a.gs[0].date < b.gs[0].date ? -1 : 1));
-      if (rs.length) { const g = rs[0].gs[0]; add(95, 'rival', rs.length > 1 ? `${rs.length} companyes teves ${AR} havien estat rivals teves` : `${nm(rs[0].name)} havia estat rival teva`, `La primera, ${nm(rs[0].name)}, el ${fmtDate(g.date)}: ${teamH(g.any, ...g.A)} ${g.us} – ${g.them} ${teamH(g.any, ...g.B)}. El recompte és de partits entre els vostres equips.`,
-        rowsH(rs.map((r) => ({ ...r, t: `${count(r.gs.length, 'partit', 'partits')} · ${spanS(r.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(r.uuid)}">veure</a>` })))); }
+      if (rs.length) { const g = rs[0].gs[0]; add(95, 'rival', rs.length > 1 ? `${rs.length} companyes teves ${AR} havien estat rivals teves` : `${nm(rs[0].name)} havia estat rival teva`, rs.length > 1 ? `la primera, ${nm(rs[0].name)}` : '',
+        gameH(g, nm(rs[0].name)) + rowsH(rs.map((r) => ({ ...r, t: `${r.gs.every((q) => q.sure) ? '' : '≈ '}${count(r.gs.length, 'partit', 'partits')} · ${spanS(r.gs.map((q) => q.any))} · <a href="#" data-curvs="${esc(r.uuid)}">veure</a>` })))); }
       const old = [...M.team.keys()].map((u) => M.mates.get(u)).filter((m) => m && m.since < M.any).sort((a, b) => a.since - b.since || b.est - a.est);
-      if (old.length) add(80, 'antiga', `${nm(old[0].name)} és qui fa més temps que tens al costat`, `Vau compartir equip per primer cop el ${seasonLabel(old[0].since)}. De l'equip ${AR}, ja havies jugat abans amb ${old.length} de ${M.team.size}.`, rowsH(old.map((m) => ({ uuid: m.uuid, name: m.name, t: `des del ${seasonLabel(m.since)} · uns ${Math.round(m.est)} partits` }))));
-      for (const m of old) { const ss = [...new Set(m.parts.map((p) => p.any))].sort((a, b) => a - b), i = ss.findIndex((s, j) => j && s - ss[j - 1] > 1); if (i > 0) { add(85, 'retrobat', `${nm(m.name)} i tu us vau retrobar`, `Vau compartir equip el ${seasonLabel(ss[i - 1])} i no hi vau tornar fins al ${seasonLabel(ss[i])}.`); break; } }
+      if (old.length) add(80, 'antiga', `${nm(old[0].name)} és qui fa més temps que tens al costat`, `de l'equip ${AR}, ja havies jugat abans amb ${old.length} de ${M.team.size}`, rowsH(old.map((m) => ({ uuid: m.uuid, name: m.name, t: `des del ${seasonLabel(m.since)} · ≈ ${count(Math.round(m.est), 'partit', 'partits')}` }))));
+      for (const m of old) { const ss = [...new Set(m.parts.map((p) => p.any))].sort((a, b) => a - b), i = ss.findIndex((s, j) => j && s - ss[j - 1] > 1); if (i > 0) { add(85, 'retrobat', `${nm(m.name)} i tu us vau retrobar`, `mateix equip el ${seasonLabel(ss[i - 1])} i, de nou, el ${seasonLabel(ss[i])}`); break; } }
       let pre = null;
       for (const S of LIB.s.values()) for (const [key, T] of Object.entries(S.equips)) {
         if (isMine(S.any, key) || (key.includes('|') && T.uu && S.equips[T.uu])) continue;
         const l = T.p.filter((p) => M.team.has(p[1]) && p[2] > 0);
         if (l.length > 1 && S.any < M.any && (!pre || l.length > pre.l.length || (l.length === pre.l.length && S.any < pre.any))) pre = { l, any: S.any, key, T };
       }
-      if (pre) add(87, 'abans', `${pre.l.length} companyes teves ja jugaven al mateix equip sense tu`, `Era ${teamH(pre.any, pre.key, pre.T)}, el ${seasonLabel(pre.any)}: ${listCa(pre.l.map((p) => who(p[1], p[0])))}.`);
+      if (pre) add(87, 'abans', `${pre.l.length} companyes teves ja jugaven al mateix equip sense tu`, facts(`${teamH(pre.any, pre.key, pre.T)} ${seasonLabel(pre.any)}`, listCa(pre.l.map((p) => who(p[1], p[0])))));
       const tg = M.teams.flatMap((t) => (t.T.g || []).map((g) => ({ g, t }))), w = [...tg].sort((a, b) => b.g[2] - b.g[3] - a.g[2] + a.g[3])[0];
-      if (w && w.g[2] - w.g[3] >= 20) add(58, 'pallissa', `La victòria més gran d'un equip teu: ${w.g[2] - w.g[3]} punts`, `Amb ${tH(w.t)}, el ${seasonLabel(w.t.S.any)}.`, scoreH(tH(w.t), w.g[2], w.g[3], oppH(w.t.S.any, w.g[1], day(w.g), w.g[2], w.g[3]), day(w.g)));
+      if (w && w.g[2] - w.g[3] >= 20) add(58, 'pallissa', `La victòria més gran d'un equip teu: ${w.g[2] - w.g[3]} punts`, seasonLabel(w.t.S.any), scoreH(tH(w.t), w.g[2], w.g[3], oppH(w.t.S.any, w.g[1], day(w.g), w.g[2], w.g[3]), day(w.g)));
     }
     for (const t of xt) if (ptKey(X, t.key)) ask.delete(X + '|' + t.key);
     const head = !self && (games.length || together.length) ? pathsH(M, F, xt, games) : '';
@@ -3247,28 +3279,29 @@
     F.cur = r; F.curAsk = null;
     if (fitxa === F) renderCur();
   }
-  const curMsg = (F) => `Mirant els partits concrets, per si n'hi ha alguna de millor… ${F.curAsk[0]} de ${F.curAsk[1]}`;
+  const curMsg = (F) => `Buscant-ne més… ${F.curAsk[0]} de ${F.curAsk[1]}`;
   function renderCur() {
     const F = fitxa, M = F && F.me;
     if (!M) return;
     if (!M.uuid) {
-      $('bqx-clist').innerHTML = `<div style="margin:6px 0 10px">Les curiositats es miren des del teu punt de vista. Qui ets?</div>` +
+      $('bqx-clist').innerHTML = `<h3 style="margin-top:0">Qui ets?</h3>` +
         [...(M.pick || []), ...((M.pick || []).some((p) => p.uuid === F.uuid) ? [] : [{ uuid: F.uuid, name: F.name }])].map((p) => `<button type="button" class="bq-cme" data-me="${esc(p.uuid)}">${esc(tidy(p.name))}</button>`).join(' ');
-      $('bqx-cmsg').textContent = '';
+      $('bqx-cmsg').textContent = $('bqx-cwho').textContent = '';
       return;
     }
     const { list, head } = F.cur, vis = F.curAll ? list : list.slice(0, CUR_MAX);
-    $('bqx-clist').innerHTML = head + (vis.length ? vis.map((c) => `<article class="bq-cc k-${c.k}"><h4>${c.t}</h4><p>${c.d}</p>${c.v}${c.go}</article>`).join('')
-      : `<div class="bq-sub">${F.curAsk ? '' : `No s'ha trobat res que relacioni ${esc(firstN(F.name))} amb tu o amb la teva gent.`}</div>`) +
+    $('bqx-clist').innerHTML = head + (vis.length ? vis.map((c) => `<article class="bq-cc k-${c.k}"><h4>${c.t}</h4>${c.d ? `<p>${c.d}</p>` : ''}${c.v}${c.go}</article>`).join('')
+      : `<div class="bq-sub">${F.curAsk ? '' : 'Res en comú amb tu ni amb la teva gent'}</div>`) +
       (list.length > vis.length ? `<a href="#" id="bqx-cmore" class="bq-sub">Mostra'n ${list.length - vis.length} més</a>` : '');
-    $('bqx-cmsg').innerHTML = F.curAsk ? esc(curMsg(F)) : F.curErr ? `<span style="color:#b00">No s'han pogut mirar tots els partits concrets: ${F.curErr}</span>` : '';
-    $('bqx-cwho').innerHTML = `Des del punt de vista ${deN(esc(tidy(M.name)))} i ${esc(M.now.T.n)} (${seasonLabel(M.any)}). <a href="#" id="bqx-cnotme">No ets tu?</a>`;
+    $('bqx-cmsg').innerHTML = F.curAsk ? esc(curMsg(F)) : F.curErr ? `<span class="bq-err">Falten partits: ${F.curErr}</span>` : '';
+    $('bqx-cwho').innerHTML = `Tu: ${esc(tidy(M.name))}, ${esc(M.now.T.n)} ${seasonLabel(M.any)} · <a href="#" id="bqx-cnotme">No ets tu?</a> ${info(IS_EST, 'up')}`;
   }
   async function showTab(tab) {
     const F = fitxa;
     F.tab = tab;
     modal.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     for (const t of ['stats', 'amb', 'vs', 'cur']) $('bqx-' + t).style.display = tab === t ? '' : 'none';
+    $('bqx-note').innerHTML = tab === 'stats' ? (F.part ? 'Només el que ha trobat la cerca amb els filtres posats ' : '') + info('Dades des de 2019-20.', 'up') : '';
     if (tab === 'stats') return loadFitxa(F);
     peekFitxa(F);
     if (tab !== 'cur') $(tab === 'amb' ? 'bqx-q' : 'bqx-vq').focus({ preventScroll: true });
@@ -3286,41 +3319,37 @@
     const miss = SEASONS.map((s) => [s, LIB.s.get(s)]).filter(([, S]) => !listed(S) || pendingOf(S).length)
       .map(([s, S]) => [s, listed(S) ? pendingOf(S).length : 0]);
     const cur = LIB.s.get(CURRENT), upTo = cur && !miss.some((m) => m[0] === CURRENT) ? oldest(cur) : 0;
-    $('bqx-mnote').innerHTML = 'Els equips sense estadístiques públiques no hi surten.<br>' + localNote(SEASONS, miss, upTo < Infinity ? upTo : 0);
-    $('bqx-vnote').innerHTML = $('bqx-cnote').innerHTML = $('bqx-mnote').innerHTML;
+    if (F.tab === tab) $('bqx-note').innerHTML = localNote(SEASONS, miss, upTo < Infinity ? upTo : 0) + info('Els equips sense estadístiques públiques no hi surten.', 'up');
   }
 
   function openFitxa(uuid, rows, tab = 'stats', back = null, keep = {}) {
     if (!rows.length) return;
     const list = rows.map((r) => ({ ...r, ev: null })).sort((a, b) => a.season - b.season || a.teamName.localeCompare(b.teamName));
-    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set(), q: '', vq: '', vs: null, back, ...keep, load: new Map() };
+    fitxa = { uuid, name: list[0].name, rows: list, min: 1, loading: true, off: new Set(), q: '', vq: '', vs: null, cap: MAX_LIST, back, ...keep, load: new Map() };
     modal.innerHTML = `<div class="bq-sheet">
-      <div class="bq-top"><button type="button" class="bq-x">Tanca ✕</button><div id="bqx-load"></div></div>
-      ${back ? `<a href="#" id="bqx-back" class="bq-sub">← ${esc(back.name)}</a>` : ''}
-      <h2>${esc(fitxa.name)}</h2>
+      <div class="bq-top"><button type="button" class="bq-x" aria-label="Tanca" title="Tanca">✕</button><div id="bqx-load"></div></div>
+      ${back ? `<a href="#" id="bqx-back" class="bq-sub">← ${esc(tidy(back.name))}</a>` : ''}
+      <h2>${esc(tidy(fitxa.name))}</h2>
       <div class="bq-sub" id="bqx-sub"></div>
       <div class="bq-tabs"><button type="button" data-tab="stats">Estadístiques</button><button type="button" data-tab="amb">Ha jugat amb</button><button type="button" data-tab="vs">Enfrontaments</button><button type="button" data-tab="cur">Curiositats</button></div>
       <div id="bqx-amb">
-        <input id="bqx-q" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
-        <div id="bqx-count" class="bq-sub" style="margin-bottom:8px"></div>
+        <div class="bq-find"><input id="bqx-q" type="text" placeholder="Busca un nom" aria-label="Busca un nom" autocomplete="off" class="bq-in"><span id="bqx-count" class="bq-sub"></span></div>
         <div id="bqx-mlist"></div>
-        <div id="bqx-mnote" class="bq-sub" style="margin-top:12px"></div>
       </div>
       <div id="bqx-vs">
-        <input id="bqx-vq" type="text" placeholder="Busca un nom" autocomplete="off" class="form-control input-sm">
+        <div class="bq-find" id="bqx-vfind"><input id="bqx-vq" type="text" placeholder="Busca un nom" aria-label="Busca un nom" autocomplete="off" class="bq-in">${info('Partits entre els equips, encara que algú no jugués.')}</div>
         <div id="bqx-vlist"></div>
-        <div id="bqx-vnote" class="bq-sub" style="margin-top:12px"></div>
       </div>
       <div id="bqx-cur">
-        <div id="bqx-cmsg" class="bq-sub" style="margin-bottom:8px"></div>
+        <div id="bqx-cmsg" class="bq-sub"></div>
         <div id="bqx-clist"><div class="bq-sub">Buscant curiositats…</div></div>
         <div id="bqx-cwho" class="bq-sub" style="margin-top:14px"></div>
-        <div id="bqx-cnote" class="bq-sub"></div>
       </div>
-      <div id="bqx-stats"><div style="margin-top:10px;font-size:12px;color:#555">Compta només les temporades/equips amb un mínim de
-        <input id="bqx-min" type="number" min="1" value="1" style="width:56px;display:inline-block" class="form-control input-sm"> partits
-        <span style="color:#999">(per treure rotacions i equips on només ha jugat algun partit)</span></div>
-      <div id="bqx-body"></div></div>
+      <div id="bqx-stats">
+        <div class="bq-min"><label for="bqx-min" style="margin:0;font-weight:400">Mínim de partits</label><input id="bqx-min" type="number" min="1" value="1" class="bq-in">${info('Només compten les temporades i equips amb aquest mínim de partits: treu rotacions i equips on només ha jugat algun partit.', 'r')}</div>
+        <div id="bqx-body"></div>
+      </div>
+      <div id="bqx-note" class="bq-sub bq-foot"></div>
     </div>`;
     modal.style.display = 'flex';
     modal.scrollTop = 0;
@@ -3414,7 +3443,7 @@
   function renderShotChart(R, F) {
     const rowKey = (r) => `${r.season}|${r.teamId}`;
     const withShots = R.filter((r) => r.nw && r.nw.shots && r.nw.shots.length);
-    if (!withShots.length) return '<h3>Mapa de cistelles</h3><div class="bq-sub">No hi ha posicions de tir per a aquestes temporades.</div>';
+    if (!withShots.length) return '<h3>Mapa de cistelles</h3><div class="bq-sub">Sense posicions de tir</div>';
     const sel = F.shotSel && withShots.some((r) => rowKey(r) === F.shotSel) ? F.shotSel : 'all';
     const rows = sel === 'all' ? withShots : withShots.filter((r) => rowKey(r) === sel);
     const all = [];
@@ -3439,18 +3468,17 @@
     }).join('');
     const opts = `<option value="all">Totes les temporades</option>` + withShots.map((r) =>
       `<option value="${esc(rowKey(r))}"${rowKey(r) === sel ? ' selected' : ''}>${seasonLabel(r.season)} · ${esc(r.teamName)}</option>`).join('');
-    return `<h3>Mapa de cistelles</h3>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
-        <svg viewBox="0 0 150 140" style="width:100%;max-width:440px;background:#fff;border:1px solid #ccd;border-radius:6px">${COURT}${dots}</svg>
-        <div style="flex:1;min-width:200px;font-size:13px">
-          <select id="bqx-shots" class="form-control input-sm" style="margin-bottom:10px">${opts}</select>
-          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#16a085"></span> Cistelles de 2: <b>${t2}</b></div>
-          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e67e22"></span> Triples: <b>${t3}</b></div>
+    return `<h3>Mapa de cistelles ${misses ? '' : info('Només hi ha les cistelles anotades: l\'acta d\'aquestes categories no registra els tirs fallats. El mapa mostra d\'on anota, no el percentatge. Els tirs lliures no hi surten.', 'up')}</h3>
+      <div class="bq-map">
+        <svg viewBox="0 0 150 140">${COURT}${dots}</svg>
+        <div>
+          <select id="bqx-shots" aria-label="Temporada" class="bq-in" style="margin-bottom:10px">${opts}</select>
+          <div><i class="bq-dot" style="background:#16a085"></i>Cistelles de 2 <b>${t2}</b></div>
+          <div><i class="bq-dot" style="background:#e67e22"></i>Triples <b>${t3}</b></div>
           <table style="margin-top:10px"><thead><tr><th>Zona</th><th class="num">${misses ? 'Encert' : 'Cistelles'}</th></tr></thead><tbody>
             ${['Prop de cistella', 'Mitja distància', 'Triple'].filter((z) => zones[z]).map((z) =>
               `<tr><td>${z}</td><td class="num">${misses ? `${zones[z].m}/${zones[z].a} (${pct(zones[z].m, zones[z].a)})` : `${zones[z].m} <span style="color:#888">(${pct(zones[z].m, made.length)})</span>`}</td></tr>`).join('')}
           </tbody></table>
-          ${misses ? '' : '<div class="bq-sub" style="margin-top:8px">L\'acta d\'aquestes categories només registra les cistelles anotades (no els tirs fallats), així que el mapa mostra d\'on anota, no el percentatge. Els tirs lliures no hi surten.</div>'}
         </div>
       </div>`;
   }
@@ -3510,7 +3538,7 @@
 
     // Gràfic: punts per partit de cada temporada/equip
     const maxP = Math.max(1, ...R.map((r) => (r.pj ? r.pts / r.pj : 0)));
-    const bars = R.length > 1 ? `<h3>Evolució (pts/partit)</h3><div class="bq-bars">${R.map((r) => {
+    const bars = R.length > 1 ? `<h3>Punts per partit</h3><div class="bq-bars">${R.map((r) => {
       const v = r.pj ? r.pts / r.pj : 0;
       return `<div class="bq-bar" title="${esc(r.teamName)} · ${seasonLabel(r.season)}"><small><b>${fmt1(v)}</b></small>
         <i style="height:${Math.max(2, Math.round((v / maxP) * 100))}px"></i>
@@ -3518,7 +3546,7 @@
     }).join('')}</div>` : '';
 
     // Taula per temporada/equip
-    const table = `<h3>Temporada a temporada</h3><div style="overflow-x:auto"><table>
+    const table = `<h3>Temporades</h3><div style="overflow-x:auto"><table>
       <thead><tr><th></th><th>Temp.</th><th>Equip</th><th>Categoria</th><th class="num">PJ</th><th class="num">Pts/P</th><th class="num">Min/P</th>
         <th class="num">Triples</th><th class="num">TL</th><th class="num">Val/P</th><th class="num">V-D</th><th class="num">+/-</th><th class="num">Màx. pts</th></tr></thead>
       <tbody>${[...F.rows].reverse().map((r) => {
@@ -3529,8 +3557,8 @@
         const isOff = fewGames || F.off.has(k);
         const btn = fewGames
           ? `<span title="Menys de ${F.min} partits" style="color:#bbb">–</span>`
-          : `<button type="button" data-hide="${esc(k)}" title="${isOff ? 'Torna a comptar aquesta temporada' : 'No comptis aquesta temporada'}"
-              style="border:1px solid #ccd;background:#fff;border-radius:4px;padding:0 6px;cursor:pointer;color:${isOff ? '#1f4c78' : '#c33'}">${isOff ? '↺' : '✕'}</button>`;
+          : `<button type="button" data-hide="${esc(k)}" title="${isOff ? 'Torna a comptar aquesta temporada' : 'Treu aquesta temporada dels totals, el gràfic i els rècords'}" aria-label="${isOff ? 'Torna a comptar' : 'No comptis'} ${seasonLabel(r.season)} ${esc(r.teamName)}"
+              class="bq-hide">${isOff ? '↺' : '✕'}</button>`;
         return `<tr style="${isOff ? 'opacity:.4' : ''}">
           <td style="width:28px;text-align:center">${btn}</td>
           <td style="white-space:nowrap">${seasonLabel(r.season)}</td>
@@ -3547,13 +3575,12 @@
           <td class="num">${maxPts !== null ? maxPts : load}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
-      <div class="bq-sub" style="margin-top:4px">Amb ✕ treus una temporada concreta dels totals, el gràfic i els rècords (↺ la torna a posar).
-        ${byMin ? ` ${byMin} no compten per tenir menys de ${F.min} partits.` : ''}${byHand ? ` ${byHand} tretes a mà.` : ''}</div>`;
+      ${byMin || byHand ? `<div class="bq-sub" style="margin-top:6px">No compten: ${[byMin && `${byMin} amb menys de ${F.min} partits`, byHand && `${byHand} ${byHand > 1 ? 'tretes' : 'treta'} a mà`].filter(Boolean).join(' · ')}</div>` : ''}`;
 
     // Rècords personals (partit a partit)
     let recs = '';
     if (!detReady) {
-      recs = '<h3>Rècords</h3><div class="bq-sub">Carregant els partits…</div>';
+      recs = '<h3>Rècords</h3><div class="bq-sub">Carregant…</div>';
     } else {
       const games = [];
       R.forEach((r) => (r.ev || []).forEach((e) => {
@@ -3577,19 +3604,19 @@
       const count = (fn) => games.filter(fn).length;
       const bestSeason = R.filter((r) => r.pj >= Math.max(F.min, 5)).sort((a, b) => b.pts / b.pj - a.pts / a.pj)[0];
       recs = `<h3>Rècords</h3><div class="bq-recs">
-        ${card('pts', 'Màxim de punts')}
-        ${card('min', 'Màxim de minuts', "'")}
-        ${card('t3', 'Màxim de triples')}
-        ${card('tlM', 'Màxim de tirs lliures anotats')}
-        ${card('val', 'Màxima valoració')}
+        ${card('pts', 'Punts')}
+        ${card('min', 'Minuts', "'")}
+        ${card('t3', 'Triples')}
+        ${card('tlM', 'Tirs lliures anotats')}
+        ${card('val', 'Valoració')}
         ${pmCard('Millor +/-', (a, b) => a > b)}
         ${pmCard('Pitjor +/-', (a, b) => a < b)}
         ${bestSeason ? `<div class="bq-rec"><div class="l">Millor temporada</div><div class="v">${fmt1(bestSeason.pts / bestSeason.pj)}</div>
           <div class="d">pts/partit · ${seasonLabel(bestSeason.season)}<br>${esc(bestSeason.teamName)}</div></div>` : ''}
         <div class="bq-rec"><div class="l">Partits de 10+ punts</div><div class="v">${count((g) => g.pts >= 10)}</div>
           <div class="d">20+ punts: ${count((g) => g.pts >= 20)} · 30+: ${count((g) => g.pts >= 30)}</div></div>
-        <div class="bq-rec"><div class="l">Eliminada per faltes</div><div class="v">${count((g) => g.f >= 5)}</div>
-          <div class="d">partits amb 5 faltes</div></div>
+        <div class="bq-rec"><div class="l">Eliminada per 5 faltes</div><div class="v">${count((g) => g.f >= 5)}</div>
+          <div class="d">partits</div></div>
       </div>
       <h3>Millors partits</h3><table>
         <thead><tr><th class="num">Pts</th><th>Rival</th><th>Equip</th><th>Data</th><th class="num">Min</th><th class="num">Triples</th><th class="num">Val</th><th class="num">+/-</th></tr></thead>
@@ -3601,9 +3628,8 @@
 
     const shots = detReady ? renderShotChart(R, F) : '';
     $('bqx-body').innerHTML = R.length
-      ? kpis + bars + table + recs + shots +
-        '<div class="bq-sub" style="margin-top:12px">' + (F.part ? 'Només inclou el que ha trobat la cerca amb els filtres posats. ' : '') + 'Dades des de 2019-20.</div>'
-      : `<div class="bq-sub" style="margin-top:14px">Cap temporada amb ${F.min} partits o més.</div>`;
+      ? kpis + bars + table + recs + shots
+      : `<div class="bq-sub" style="margin-top:14px">Cap temporada amb ${F.min} partits o més</div>`;
   }
 
   // =====================================================================

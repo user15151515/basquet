@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FCBQ Scripts
 // @namespace    jana-visor-partits
-// @version      2.9.3
+// @version      2.9.4
 // @description  Segueix partits en directe amb avisos discrets. Desa l'acta jugada a jugada dels partits que obres a basquetcatala.cat i la passa a l'editor de partits. També desa els resultats dels grups que obres i, en tornar a la web de lliga, els publica per a tothom. A "Resultats d'altres temporades": un sol cercador de jugadors/es (amb fitxa), clubs i equips. Equips i lligues seguides (pàgina del club i web basquet). Exportar lliga i equip per a IA (⇩ IA a la pàgina de l'equip).
 // @match        https://www.basquetcatala.cat/*
 // @match        https://user15151515.github.io/basquet/
@@ -993,24 +993,27 @@
   // Es comença amb 2 alhora; al primer tall, una sola per a la resta de la sessió.
   let pauseUntil = 0, strikes = 0, inflight = 0, lastStart = 0, MAX_INFLIGHT = 2;
   const GAP_MS = 250;
-  async function apiGet(url, info) {   // info.code: resposta del servidor (per saber per què no hi ha dades)
+  // info.code: resposta del servidor (per saber per què no hi ha dades). info.ui: consulta de la fitxa, que no s'atura amb la descàrrega
+  async function apiGet(url, info) {
+    const halt = () => { if (info && !info.ui && LIB.stop) throw new Error('stop'); };
     let same = 0, n401 = 0;
     for (let i = 0; i < 6; i++) {
-      if (info && LIB.stop) throw new Error('stop');
+      halt();
       if (!token) await getToken();   // si falla (TokenError) s'atura la cerca: no es reintenta a cada petició
       while (Date.now() < pauseUntil || inflight >= MAX_INFLIGHT || Date.now() - lastStart < GAP_MS) {
-        if (info && LIB.stop) throw new Error('stop');
+        halt();
         await sleep(Math.min(1000, Math.max(30, pauseUntil - Date.now(), GAP_MS - (Date.now() - lastStart))));
       }
       inflight++; lastStart = Date.now();
       let netFail = false;
+      const used = token;
       try {
         NET.req++;
-        const r = await fetchT(url, { headers: { Authorization: 'Bearer ' + token } });
+        const r = await fetchT(url, { headers: { Authorization: 'Bearer ' + used } });
         if (info) info.code = r.status;
         // Amb l'accés acabat de renovar i encara 401: és aquesta consulta, no l'accés
         if (r.status === 401 && info && ++n401 > 1) { NET.why = 401; return null; }
-        if (r.status === 401) { token = null; continue; }
+        if (r.status === 401) { if (token === used) token = null; continue; }   // si una altra consulta ja l'ha renovat, no es llença
         if (r.status === 410) throw new GoneError('gone');   // servei retirat
         // 404/500: sense estadística. 403: la federació no en deixa veure les dades. No es reintenta:
         // es respon "buit" i així queda guardat a la memòria cau i no es torna a demanar a cada cerca.
@@ -2781,11 +2784,21 @@
     if (fitxa !== F || !$('bqx-load')) return;
     const all = [...F.load.values()], n = (s) => all.filter((x) => x === s).length;
     const p = all.length ? Math.floor(100 * n('ok') / all.length) : 100;
-    $('bqx-load').innerHTML = p === 100 ? '<span style="color:#1d7a3a">✓ Tot carregat</span>'
-      : `${p}% carregat` + (n('wait') ? '' : n('err') ? ` · <span style="color:#b00">ha fallat una part</span>${F.asked && !F.loading && F.rows.some((r) => r.err) ? ' · <a href="#" id="bqx-retry">Reintenta</a>' : ''}`
-        : ' · la resta no la dona la Fede');
+    const again = F.asked && !F.loading && F.rows.some((r) => r.err) ? ' · <a href="#" id="bqx-retry">Reintenta</a>' : '';
+    $('bqx-load').innerHTML = n('wait') ? `${p}% carregat`
+      : n('err') ? `${p}% carregat · <span style="color:#b00">${F.noAccess ? 'sense accés a la Fede, recarrega la pàgina' : 'la Fede no respon'}</span>${again}`
+        : `<span style="color:#1d7a3a">✓ ${n('none') ? 'Tot el que dona la Fede' : 'Tot carregat'}</span>`;
   }
   const loadState = (d, pj) => (d && d.ev.length || !pj ? 'ok' : 'none');
+  // Partits d'una persona amb un equip. Si la Fede talla, s'hi torna sola al cap d'una estona mentre la fitxa és oberta
+  async function askGames(F, any, u, key) {
+    for (const wait of [5000, 20000, 0]) {
+      try { return await loadPlayerTeam(any, u, key); }
+      catch (e) { if (!wait || e instanceof TokenError || fitxa !== F) throw e; }
+      await sleep(wait);
+      if (fitxa !== F) throw new Error('tancada');
+    }
+  }
   const netWhy = (e) => (e instanceof TokenError ? esc(e.message) : 'la Fede no respon. Torna-ho a provar més tard.');
   // Demana a la Fede els partits que falten per comptar-los exactes (una consulta per persona i equip; queden desats)
   async function countExact(F) {
@@ -2798,7 +2811,7 @@
       for (const [any, u, key] of list) {
         if (!F.counting || fitxa !== F) break;
         if (F.tab === 'amb') $('bqx-count').innerHTML = `Comptant… ${i} de ${list.length} · <a href="#" id="bqx-exact">Atura</a>`;
-        setLoad(F, u + '|' + key, loadState(await loadPlayerTeam(any, u, key), 1));
+        setLoad(F, u + '|' + key, loadState(await askGames(F, any, u, key), 1));
         i++;
       }
     } catch (e) { F.cmsg = 'Aturat: ' + netWhy(e); setLoad(F, id(list[i]), 'err'); }
@@ -2926,7 +2939,7 @@
     const pid = ([, u, key]) => u + '|' + key, left = new Set(ask.values());
     left.forEach((x) => setLoad(F, pid(x), 'wait'));
     try {
-      for (const [k, x] of ask) { const [any, u, key] = x, d = await loadPlayerTeam(any, u, key); left.delete(x); setLoad(F, pid(x), loadState(d, 1)); ev.set(k, d && d.ev.length ? d.ev : null); }
+      for (const [k, x] of ask) { const [any, u, key] = x, d = await askGames(F, any, u, key); left.delete(x); setLoad(F, pid(x), loadState(d, 1)); ev.set(k, d && d.ev.length ? d.ev : null); }
     } catch (e) { m.err = netWhy(e); left.forEach((x) => setLoad(F, pid(x), 'err')); }
     m.ev = ev; m.loading = false;
     if (fitxa === F && F.vs === m.uuid) renderVs();
@@ -3257,7 +3270,7 @@
     try {
       for (const q of todo) {
         if (fitxa !== F) return;
-        setLoad(F, id(q), loadState(await loadPlayerTeam(...q), 1));
+        setLoad(F, id(q), loadState(await askGames(F, ...q), 1));
         F.curAsk[0]++;
         if (F.tab === 'cur' && fitxa === F) $('bqx-cmsg').textContent = curMsg(F);
       }
@@ -3354,31 +3367,54 @@
   }
   function loadFitxa(F) {
     if (F.asked) return;
-    F.asked = true; F.loading = true;
-    const { uuid, rows: list } = F;
+    F.asked = true; F.loading = true; F.noAccess = false;
+    const { uuid, rows: list } = F, id = (r) => uuid + '|' + r.teamId;
+    // Torna false si la Fede no ha respost
+    const one = async (r) => {
+      try {
+        await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName);
+        const tu = teamUuid(r.teamId);
+        // Sense uuid pot ser que la llista d'equips del grup no s'hagi pogut llegir: llavors això falla i es torna a provar
+        if (!tu && r.gid && !libData(r.season, r.gid)) await loadGroupTeams(r.season, r.gid);
+        let fail = null;
+        try { r.nw = await loadPlayerTeam(r.season, uuid, r.teamId); } catch (e) { r.nw = null; fail = e; }
+        // Els partits antics desats porten valoració. Sense uuid d'equip no es poden demanar: la Fede no els dona
+        // (l'API antiga, l'única que hi arribava, està retirada) i tornar-ho a provar no serviria de res.
+        r.ev = (r.season < CURRENT && await peekCache(`ev2:${uuid}|${r.teamId}`)) || (r.nw && r.nw.ev) || [];
+        // +/- per data (els partits antics de la memòria cau no en porten)
+        r.pmByDate = {};
+        r.resByDate = {};   // resultat dels partits que ha jugat: [punts equip, punts rival]
+        ((r.nw && r.nw.ev) || []).forEach((e) => {
+          const d = String(e[0]).slice(0, 10);
+          if (e[11] != null) r.pmByDate[d] = e[11];
+          if (e[12] != null && e[13] != null) r.resByDate[d] = [e[12], e[13]];
+        });
+        if (fail) throw fail;
+        setLoad(F, id(r), loadState(r, r.pj));
+        return true;
+      } catch (e) {
+        if (e instanceof TokenError) F.noAccess = true;
+        r.ev = r.ev || [];
+        return false;
+      }
+    };
     (async () => {
-      await Promise.all(list.map(async (r) => {
-        const key = uuid + '|' + r.teamId;
-        r.err = false;
-        setLoad(F, key, 'wait');
-        try {
-          await ensureTeamUuid(r.season, r.gid, r.teamId, r.teamName);
-          try { r.nw = await loadPlayerTeam(r.season, uuid, r.teamId); } catch (e) { r.nw = null; }
-          r.ev = await loadEvolutive(r.season, uuid, r.teamId);
-          // +/- per data (els partits antics de la memòria cau no en porten)
-          r.pmByDate = {};
-          r.resByDate = {};   // resultat dels partits que ha jugat: [punts equip, punts rival]
-          ((r.nw && r.nw.ev) || []).forEach((e) => {
-            const d = String(e[0]).slice(0, 10);
-            if (e[11] != null) r.pmByDate[d] = e[11];
-            if (e[12] != null && e[13] != null) r.resByDate[d] = [e[12], e[13]];
-          });
-          setLoad(F, key, loadState(r, r.pj));
-        } catch (e) { r.ev = []; r.err = true; setLoad(F, key, 'err'); }
-      }));
+      let left = list;
+      left.forEach((r) => { r.err = false; setLoad(F, id(r), 'wait'); });
+      // El que falla es torna a demanar sol; només es diu si tampoc no va a la tercera
+      for (const wait of [5000, 20000, 0]) {
+        const ok = await Promise.all(left.map(one));
+        left = left.filter((_, i) => !ok[i]);
+        if (fitxa !== F) return;
+        if (!left.length || !wait || F.noAccess) break;
+        if (left.length < list.length) renderFitxaBody();   // mentrestant, es veu el que ja hi ha
+        await sleep(wait);
+        if (fitxa !== F) return;
+      }
       F.loading = false;
-      setLoad(F, uuid + '|' + list[0].teamId, F.load.get(uuid + '|' + list[0].teamId));   // repinta, ja acabat
-      if (fitxa === F) renderFitxaBody();
+      left.forEach((r) => { r.err = true; setLoad(F, id(r), 'err'); });
+      setLoad(F, id(list[0]), F.load.get(id(list[0])));   // repinta, ja acabat
+      renderFitxaBody();
     })();
   }
 
@@ -3819,12 +3855,13 @@
   };
   // API nova, jugadora + equip: partits (amb +/- a la posició 11) i tirs [x, y, encert 1/0, valor 2/3]
   class NoData extends Error {}
+  const teamUuid = (teamId) => TEAM_UUID.get(String(teamId)) || (isSeasonTotal(teamId) ? teamId : null);
   const loadPlayerTeam = (season, uuid, teamId) => {
-    const tu = TEAM_UUID.get(String(teamId));
+    const tu = teamUuid(teamId);
     if (!tu) return Promise.resolve(null);
     const k = `pt2:${uuid}|${tu}`;
     return cached(k, season, async () => {   // v2: també el resultat del partit
-      const j = await apiGet(`${MSSTATS}/players/${uuid}/teams/${tu}/stats`);
+      const j = await apiGet(`${MSSTATS}/players/${uuid}/teams/${tu}/stats`, { ui: true });
       if (!j) throw new NoData();
       return {
         ev: (j.games || []).filter((g) => g.played !== false).map((g) => {
